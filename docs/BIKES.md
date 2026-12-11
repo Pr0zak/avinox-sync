@@ -70,6 +70,21 @@ Each manual has the pressure chart, rebound starting points by weight or pressur
 
 FOX publishes no manual for the FLOAT Rhythm. Its parts list shows it is built like the FLOAT DPS (now FLOAT SL), whose settings are in the FLOAT X manual above. FOX doesn't say those settings apply to the Rhythm.
 
+## Custom fork or shock
+
+Riders often fit a different fork or shock. This list only has parts whose maker publishes every setting the app needs: each dial with its click count, sag, a pressure chart or starting pressure, and starting points for rebound and compression.
+
+| Part | Adjusters | Setup data | Manual |
+|---|---|---|---|
+| FOX 38 Factory, GRIP X2 (fork) | High-speed compression 8 clicks, low-speed compression 18, high-speed rebound 8, low-speed rebound 16. Start: HSC 5, LSC 10 out. | Pressure chart by rider weight (FLOAT and E-Bike+ columns, max 140 psi), sag 15–20%, rebound by rider weight, volume spacers by travel (E-Bike+ at 170 mm: 3 fitted, 5 max). The 2027 fork runs 18–28 psi lower than the 2026 one. | [2026](https://tech.ridefox.com/bike/owners-manuals/3103/fork--2026-38mm), [2027](https://tech.ridefox.com/bike/owners-manuals/3166/fork--2027-38mm) |
+| FOX FLOAT X2, 2026 on (shock) | High-speed compression 8 clicks, low-speed compression 16, high-speed rebound 8, low-speed rebound 16, optional 2-position lever | Max 350 psi, sag about 30% (17 mm on a 55 mm stroke), starting clicks for all four dials by air pressure | [2026](https://tech.ridefox.com/bike/owners-manuals/3023/shock--2026-float-x2), [2027](https://tech.ridefox.com/bike/owners-manuals/3183/shock--2027-float-x2) |
+
+Fit:
+- Amflow says the PL also takes a 170 mm fork.
+- The FLOAT X2 is not on Amflow's list of shocks tested on the PL, and owners report it does not fit the PL frame. Amflow gives no tested list for the PX and PR, only the 210×55 size.
+
+Other parts riders fit, such as RockShox ZEB and Super Deluxe, Öhlins RXF38 and TTX22m.2, and Formula MOD, are not listed. Their makers don't publish all of these settings: click totals, starting clicks or a pressure or spring chart are missing.
+
 ## Not published anywhere found
 
 - Leverage ratio or progression for any frame.
