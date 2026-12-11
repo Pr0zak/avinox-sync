@@ -219,7 +219,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
             Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            if (onBack == null) AppHead("Settings")
+            if (onBack == null) AppHead("Settings") { DisplayToggles() }
             // ---- syncing
             Section(Icons.Filled.Sync, "Syncing") {
                 ToggleRow(

@@ -80,7 +80,10 @@ fun RidesScreen(m: BikeModel, onRide: (Int) -> Unit) {
                     item(key = "head") {
                         AppHead("Rides", "%,.0f %s in all".format(rides.sumOf { Units.dist(it.optDouble("distance_km", 0.0)) }, Units.distUnit)
                             .takeIf { rides.isNotEmpty() }) {
-                            Chip("All time · ${rides.size}", c.ink2, c.panel2, dot = false)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                DisplayToggles()
+                                Chip("All time · ${rides.size}", c.ink2, c.panel2, dot = false)
+                            }
                         }
                     }
                     if (list == null) item(key = "err") {

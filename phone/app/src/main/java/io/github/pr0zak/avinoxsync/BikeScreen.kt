@@ -63,7 +63,12 @@ fun BikeScreen(m: BikeModel, onSuspension: () -> Unit) {
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            AppHead("Bike") { StateChip(m.state) }
+            AppHead("Bike") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                DisplayToggles()
+                StateChip(m.state)
+            }
+        }
 
             val latest = m.latest
             val last = latest?.optJSONObject("last_ride")
