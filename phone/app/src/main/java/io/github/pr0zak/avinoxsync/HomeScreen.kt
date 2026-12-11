@@ -182,7 +182,7 @@ private fun BatteryHero(m: BikeModel) {
                 Spacer(Modifier.weight(1f))
                 if (pct != null && ppm != null && !charging) {
                     Column(horizontalAlignment = Alignment.End, modifier = Modifier.alignByBaseline()) {
-                        Num("≈%.0f".format(pct / ppm), 24, unit = "mi")
+                        Num("≈%.0f".format(pct / ppm), 24, unit = Units.distUnit)
                         Text("estimate at average use", fontSize = 11.5.sp, color = c.mute)
                     }
                 }
@@ -198,12 +198,12 @@ private fun BatteryHero(m: BikeModel) {
                     else -> "" to c.mute
                 }
                 Text(note, color = noteCol, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (ppm != null) Text("%.1f%% per mi avg".format(ppm), fontSize = 12.sp, color = c.ink2)
+                if (ppm != null) Text("%.1f%% per %s avg".format(ppm, Units.distUnit), fontSize = 12.sp, color = c.ink2)
             }
             if (live != null) {
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    TempTag("Battery", Units.fahrenheit(live.tempB))
-                    TempTag("Drive unit", Units.fahrenheit(live.tempA))
+                    TempTag("Battery", Units.tempText(live.tempB))
+                    TempTag("Drive unit", Units.tempText(live.tempA))
                     TempTag("Assist", live.assist, AssistColors.of(live.assist))
                 }
             }
@@ -492,13 +492,13 @@ private fun LastRideCard(r: JSONObject, track: List<Pair<Double, Double>>, onAll
                 Spacer(Modifier.width(12.dp))
             }
             Column(Modifier.weight(1f)) {
-                Num(r.doubleOrNull("distance_km")?.let { "%.1f".format(Units.mi(it)) } ?: "—", 30, unit = "mi", weight = FontWeight.Bold)
+                Num(r.doubleOrNull("distance_km")?.let { "%.1f".format(Units.dist(it)) } ?: "—", 30, unit = Units.distUnit, weight = FontWeight.Bold)
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                     val secs = r.intOrNull("moving_time_s")
-                    val ft = r.doubleOrNull("ascent_m")?.let { Units.ft(it).toInt() }
+                    val ft = r.doubleOrNull("ascent_m")?.let { Units.elev(it).toInt() }
                     val b0 = r.intOrNull("battery_start"); val b1 = r.intOrNull("battery_end")
                     MiniStat(secs?.let { hmm(it) } ?: "—", "moving", Modifier.weight(1f))
-                    MiniStat(ft?.let { "%,d".format(it) } ?: "—", "ft up", Modifier.weight(1f))
+                    MiniStat(ft?.let { "%,d".format(it) } ?: "—", "${Units.elevUnit} up", Modifier.weight(1f))
                     MiniStat(
                         if (b0 != null && b1 != null) (if (b1 > b0) "+${b1 - b0}" else "−${b0 - b1}") else "—", "% batt", Modifier.weight(1f),
                         color = if (b1 != null && b1 <= 20) c.crit else c.ink,
@@ -530,17 +530,17 @@ private fun WeeksCard(rides: List<JSONObject>, now: Long) {
             val ms = rideStartMs(r) ?: return@forEach
             val wk = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
             val i = starts.indexOf(wk)
-            if (i >= 0) miles[i] += Units.mi(r.optDouble("distance_km", 0.0))
+            if (i >= 0) miles[i] += Units.dist(r.optDouble("distance_km", 0.0))
         }
         starts.zip(miles.toList())
     }
     val max = weeks.maxOf { it.second }.coerceAtLeast(1.0)
     Panel(padding = 12.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Lbl("Miles per week", Modifier.weight(1f))
-            Text("last 10 · %.1f mi this week".format(weeks.last().second), style = AvxType.mono, color = c.mute)
+            Lbl(if (Units.metric) "Kilometers per week" else "Miles per week", Modifier.weight(1f))
+            Text("last 10 · %.1f %s this week".format(weeks.last().second, Units.distUnit), style = AvxType.mono, color = c.mute)
         }
-        val spoken = "Miles per week, oldest first: " + weeks.joinToString(", ") { "%.0f".format(it.second) }
+        val spoken = (if (Units.metric) "Kilometers" else "Miles") + " per week, oldest first: " + weeks.joinToString(", ") { "%.0f".format(it.second) }
         Canvas(Modifier.fillMaxWidth().height(58.dp).padding(top = 8.dp).semantics { contentDescription = spoken }) {
             val bw = size.width / 10
             val base = size.height - 1.dp.toPx()

@@ -32,6 +32,16 @@ class Prefs(context: Context) {
         get() = sp.getInt("dashboard_port", 0).takeIf { it in 1024..65535 } ?: 0
         set(v) = sp.edit().putInt("dashboard_port", v).apply()
 
+    /** "system", "light" or "dark". */
+    var theme: String
+        get() = sp.getString("theme", "system")?.takeIf { it in setOf("system", "light", "dark") } ?: "system"
+        set(v) = sp.edit().putString("theme", v).apply()
+
+    /** Metric units (km, km/h, m, °C) instead of US units. */
+    var metric: Boolean
+        get() = sp.getBoolean("metric", false)
+        set(v) = sp.edit().putBoolean("metric", v).apply()
+
     /** The backup folder (a document-tree URI the user picked), "" = none. */
     var backupFolder: String
         get() = sp.getString("backup_folder", "") ?: ""

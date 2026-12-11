@@ -1,6 +1,8 @@
 package io.github.pr0zak.avinoxsync
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -138,9 +140,15 @@ private fun scheme(t: AvxColors) = if (t.dark) darkColorScheme(
     error = t.crit,
 )
 
+/** Light, dark, or as the phone is set ("system"), from Settings. Compose state, so the app redraws on change. */
+object ThemeMode {
+    var choice by androidx.compose.runtime.mutableStateOf("system")
+}
+
 @Composable
 fun AvinoxTheme(content: @Composable () -> Unit) {
-    val t = if (isSystemInDarkTheme()) DarkTokens else LightTokens
+    val dark = when (ThemeMode.choice) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
+    val t = if (dark) DarkTokens else LightTokens
     AssistColors.tokens = t
     CompositionLocalProvider(LocalAvx provides t) {
         MaterialTheme(colorScheme = scheme(t), content = content)

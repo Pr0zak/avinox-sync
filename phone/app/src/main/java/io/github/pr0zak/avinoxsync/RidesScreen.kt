@@ -78,7 +78,7 @@ fun RidesScreen(m: BikeModel, onRide: (Int) -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     item(key = "head") {
-                        AppHead("Rides", "%,.0f mi in all".format(rides.sumOf { Units.mi(it.optDouble("distance_km", 0.0)) })
+                        AppHead("Rides", "%,.0f %s in all".format(rides.sumOf { Units.dist(it.optDouble("distance_km", 0.0)) }, Units.distUnit)
                             .takeIf { rides.isNotEmpty() }) {
                             Chip("All time · ${rides.size}", c.ink2, c.panel2, dot = false)
                         }
@@ -95,9 +95,9 @@ fun RidesScreen(m: BikeModel, onRide: (Int) -> Unit) {
                             Row(Modifier.fillMaxWidth().padding(top = 6.dp, start = 2.dp, end = 2.dp), verticalAlignment = Alignment.Bottom) {
                                 Text(month, style = AvxType.num(16), color = c.ink, modifier = Modifier.weight(1f))
                                 Text(
-                                    "${rs.size} ${if (rs.size == 1) "ride" else "rides"} · %,.1f mi · %,d ft".format(
-                                        rs.sumOf { Units.mi(it.optDouble("distance_km", 0.0)) },
-                                        rs.sumOf { Units.ft(it.optDouble("ascent_m", 0.0)) }.toInt(),
+                                    "${rs.size} ${if (rs.size == 1) "ride" else "rides"} · %,.1f ${Units.distUnit} · %,d ${Units.elevUnit}".format(
+                                        rs.sumOf { Units.dist(it.optDouble("distance_km", 0.0)) },
+                                        rs.sumOf { Units.elev(it.optDouble("ascent_m", 0.0)) }.toInt(),
                                     ),
                                     style = AvxType.mono, color = c.mute,
                                 )
@@ -133,8 +133,8 @@ private val DOW = SimpleDateFormat("EEE", Locale.US)
 fun RideRow(r: JSONObject, onClick: () -> Unit) {
     val c = Avx.c
     val start = rideStartMs(r)
-    val mi = r.doubleOrNull("distance_km")?.let { Units.mi(it) }
-    val ft = r.doubleOrNull("ascent_m")?.let { Units.ft(it).toInt() }
+    val mi = r.doubleOrNull("distance_km")?.let { Units.dist(it) }
+    val ft = r.doubleOrNull("ascent_m")?.let { Units.elev(it).toInt() }
     val secs = r.intOrNull("moving_time_s")
     val b0 = r.intOrNull("battery_start"); val b1 = r.intOrNull("battery_end")
     val hr = r.intOrNull("avg_heart_rate")?.takeIf { it > 0 }
@@ -150,10 +150,10 @@ fun RideRow(r: JSONObject, onClick: () -> Unit) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(mi?.let { "%.1f mi".format(it) } ?: "—", style = AvxType.num(15), color = c.ink)
+                Text(mi?.let { "%.1f %s".format(it, Units.distUnit) } ?: "—", style = AvxType.num(15), color = c.ink)
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    listOfNotNull(secs?.let { hmm(it) }, ft?.let { "%,d ft".format(it) }, start?.let { Units.time(it) }).joinToString(" · "),
+                    listOfNotNull(secs?.let { hmm(it) }, ft?.let { "%,d %s".format(it, Units.elevUnit) }, start?.let { Units.time(it) }).joinToString(" · "),
                     fontSize = 12.sp, color = c.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }

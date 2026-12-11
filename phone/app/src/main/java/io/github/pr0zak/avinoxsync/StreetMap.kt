@@ -44,7 +44,7 @@ fun StreetMap(
     oneFingerPan: Boolean = false,
 ) {
     val context = LocalContext.current
-    val dark = isSystemInDarkTheme()
+    val dark = Avx.c.dark
     val step = (gps.size / 2000).coerceAtLeast(1)
     val pts = remember(gps) { gps.filterIndexed { j, _ -> j % step == 0 || j == gps.lastIndex } }
     val geo = remember(pts) { pts.associateWith { GeoPoint(lat[it]!!.toDouble(), lon[it]!!.toDouble()) } }

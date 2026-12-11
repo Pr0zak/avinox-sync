@@ -214,7 +214,7 @@ class BikeModel internal constructor(
         var used = 0.0; var mi = 0.0
         rides.orEmpty().forEach { r ->
             if (r.isNull("battery_start") || r.isNull("battery_end")) return@forEach
-            val d = Units.mi(r.optDouble("distance_km", 0.0))
+            val d = Units.dist(r.optDouble("distance_km", 0.0))
             val u = r.getInt("battery_start") - r.getInt("battery_end")
             if (d >= 1.0 && u > 0) { used += u; mi += d }
         }

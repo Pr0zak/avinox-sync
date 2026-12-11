@@ -95,17 +95,17 @@ private class RideData(r: JSONObject) {
             ?: emptyList()
     val t: List<Long> = s.optJSONArray("t")?.let { a -> (0 until a.length()).map { a.optLong(it) } } ?: emptyList()
     val n = t.size
-    val speed = f("speed_kmh") { Units.mph(it) }
-    val alt = f("altitude_m") { Units.ft(it) }
+    val speed = f("speed_kmh") { Units.speed(it) }
+    val alt = f("altitude_m") { Units.elev(it) }
     val hr = f("heart_rate")
     val rider = f("rider_power_w")
     val motor = f("motor_power_w")
     val cadence = f("cadence")
     val battery = f("battery_pct")
     /** Battery drain in % per mile, measured between the gauge's 1 % steps (ride/Drain.kt). */
-    val drain = f("battery_drain_pct_per_km") { it * Units.KM_PER_MI }
-    val temp = f("temperature_c") { it * 9 / 5 + 32 }
-    val dist = f("distance_km") { Units.mi(it) }
+    val drain = f("battery_drain_pct_per_km") { Units.perDist(it) }
+    val temp = f("temperature_c") { Units.temp(it.toFloat()).toDouble() }
+    val dist = f("distance_km") { Units.dist(it) }
     val assist: List<Int?> = s.optJSONArray("assist")?.let { a -> (0 until a.length()).map { if (a.isNull(it)) null else a.optInt(it) } } ?: emptyList()
     val lat = f("lat")
     val lon = f("lon")
@@ -117,8 +117,8 @@ private class RideData(r: JSONObject) {
             val o = a.getJSONObject(k)
             if (o.isNull("pct_per_km")) null else Stretch(
                 i0 = o.optInt("i0"), i1 = o.optInt("i1"), t0 = o.optInt("t0"), t1 = o.optInt("t1"),
-                mi0 = Units.mi(o.optDouble("km0")), mi1 = Units.mi(o.optDouble("km1")),
-                drop = o.optInt("drop_pct"), perMi = o.optDouble("pct_per_km") * Units.KM_PER_MI,
+                mi0 = Units.dist(o.optDouble("km0")), mi1 = Units.dist(o.optDouble("km1")),
+                drop = o.optInt("drop_pct"), perMi = Units.perDist(o.optDouble("pct_per_km")),
                 grade = o.doubleOrNull("avg_gradient_pct"), motor = o.doubleOrNull("avg_motor_w"),
                 rider = o.doubleOrNull("avg_rider_w"), assist = if (o.isNull("main_assist")) null else o.optInt("main_assist"),
             )
@@ -145,7 +145,7 @@ private enum class MapMode(val label: String) { SPEED("Speed"), ASSIST("Assist")
 /** The charts the chip row switches between. */
 private enum class Series(val label: String) {
     POWER("Power"), SPEED("Speed"), HEART("Heart rate"), ALTITUDE("Elevation"),
-    CADENCE("Cadence"), BATTERY("Battery"), DRAIN("Battery drain"), TEMP("Drive unit °F"),
+    CADENCE("Cadence"), BATTERY("Battery"), DRAIN("Battery drain"), TEMP("Drive unit temp"),
 }
 
 private fun zoneOf(bpm: Float?, bounds: List<Int>): Int? {
@@ -229,7 +229,7 @@ fun RideScreen(id: Int, onBack: () -> Unit) {
     val drainRange = remember(d) { spread(d.drain) }
     val speedRange = remember(d) { spread(d.speed.map { v -> v?.takeIf { it > 0f } }) }
     val altRange = remember(d) { spread(d.alt) }
-    val perMi = r.doubleOrNull("battery_pct_per_km")?.let { it * Units.KM_PER_MI }
+    val perMi = r.doubleOrNull("battery_pct_per_km")?.let { Units.perDist(it) }
     val mapHero: @Composable (Modifier) -> Unit = { mod ->
         Box(mod) {
             StreetMap(
@@ -255,10 +255,10 @@ fun RideScreen(id: Int, onBack: () -> Unit) {
                     if (pinned) "Unpin the map" else "Pin the map while scrolling", tint = if (pinned) c.accent else c.ink) { pinned = !pinned }
             }
             when (mode) {
-                MapMode.SPEED -> GradientLegend("%.0f".format(speedRange.first), "%.0f mph".format(speedRange.second), c.speedRamp, Modifier.align(Alignment.BottomEnd).padding(10.dp))
-                MapMode.ELEVATION -> if (d.alt.any { it != null }) GradientLegend("%,d".format(altRange.first.toInt()), "%,d ft".format(altRange.second.toInt()), c.altRamp,
+                MapMode.SPEED -> GradientLegend("%.0f".format(speedRange.first), "%.0f %s".format(speedRange.second, Units.speedUnit), c.speedRamp, Modifier.align(Alignment.BottomEnd).padding(10.dp))
+                MapMode.ELEVATION -> if (d.alt.any { it != null }) GradientLegend("%,d".format(altRange.first.toInt()), "%,d %s".format(altRange.second.toInt(), Units.elevUnit), c.altRamp,
                     Modifier.align(Alignment.BottomEnd).padding(10.dp))
-                MapMode.DRAIN -> if (d.drain.any { it != null }) GradientLegend("%.1f".format(drainRange.first), "%.1f %%/mi".format(drainRange.second), c.drainRamp,
+                MapMode.DRAIN -> if (d.drain.any { it != null }) GradientLegend("%.1f".format(drainRange.first), "%.1f %%/%s".format(drainRange.second, Units.distUnit), c.drainRamp,
                     Modifier.align(Alignment.BottomEnd).padding(10.dp))
                 else -> Unit
             }
@@ -286,7 +286,7 @@ fun RideScreen(id: Int, onBack: () -> Unit) {
                 }
                 StatGrid(r, perMi, drainColor)
                 if (hasMap && mode == MapMode.DRAIN) Text(
-                    "Battery drain per mile, measured between the battery reading's 1% steps. Grey: before the first or after the last step.",
+                    "Battery drain per ${if (Units.metric) "km" else "mile"}, measured between the battery reading's 1% steps. Grey: before the first or after the last step.",
                     fontSize = 11.5.sp, color = c.mute,
                 )
 
@@ -309,19 +309,19 @@ fun RideScreen(id: Int, onBack: () -> Unit) {
                     when (shown) {
                         Series.POWER -> Chart("Power", "W", d.motor, d, sel, pick, c.motor, second = d.rider, secondColor = c.you,
                             legend = listOf("Motor" to c.motor, "Rider" to c.you))
-                        Series.SPEED -> Chart("Speed", "mph", d.speed, d, sel, pick, c.accent, digits = 1,
+                        Series.SPEED -> Chart("Speed", Units.speedUnit, d.speed, d, sel, pick, c.accent, digits = 1,
                             summary = listOfNotNull(
-                                r.doubleOrNull("avg_speed_kmh")?.let { "avg %.1f".format(Units.mph(it)) },
-                                r.doubleOrNull("max_speed_kmh")?.let { "max %.1f mph".format(Units.mph(it)) },
+                                r.doubleOrNull("avg_speed_kmh")?.let { "avg %.1f".format(Units.speed(it)) },
+                                r.doubleOrNull("max_speed_kmh")?.let { "max %.1f %s".format(Units.speed(it), Units.speedUnit) },
                             ).joinToString(" · ").ifBlank { null })
                         Series.HEART -> Chart("Heart rate", "bpm", d.hr, d, sel, pick, c.hr, zero = false,
                             extra = { i -> zoneOf(d.hr.getOrNull(i), bounds)?.let { "Z${it + 1}" } })
-                        Series.ALTITUDE -> Chart("Elevation", "ft", d.alt, d, sel, pick, c.alt, fill = true, zero = false)
+                        Series.ALTITUDE -> Chart("Elevation", Units.elevUnit, d.alt, d, sel, pick, c.alt, fill = true, zero = false)
                         Series.CADENCE -> Chart("Cadence", "rpm", d.cadence, d, sel, pick, c.ink2)
                         Series.BATTERY -> Chart("Battery", "%", d.battery, d, sel, pick, c.accent)
-                        Series.DRAIN -> Chart("Battery drain", "%/mi", d.drain, d, sel, pick, drainColor, fill = true, digits = 1,
-                            summary = perMi?.let { "whole ride %.1f %%/mi".format(it) })
-                        Series.TEMP -> Chart("Drive unit temperature", "°F", d.temp, d, sel, pick, c.warn, zero = false)
+                        Series.DRAIN -> Chart("Battery drain", "%/${Units.distUnit}", d.drain, d, sel, pick, drainColor, fill = true, digits = 1,
+                            summary = perMi?.let { "whole ride %.1f %%/%s".format(it, Units.distUnit) })
+                        Series.TEMP -> Chart("Drive unit temperature", Units.tempUnit, d.temp, d, sel, pick, c.warn, zero = false)
                     }
                 }
                 AssistRibbon(r, d)
@@ -408,23 +408,23 @@ private fun SegChip(text: String, on: Boolean, onClick: () -> Unit) {
 @Composable
 private fun StatGrid(r: JSONObject, perMi: Double?, drainColor: Color) {
     val c = Avx.c
-    val mi = r.doubleOrNull("distance_km")?.let { Units.mi(it) }
+    val mi = r.doubleOrNull("distance_km")?.let { Units.dist(it) }
     val moving = r.intOrNull("moving_time_s")
-    val up = r.doubleOrNull("ascent_m")?.let { Units.ft(it).toInt() }
-    val down = r.doubleOrNull("descent_m")?.let { Units.ft(it).toInt() }
+    val up = r.doubleOrNull("ascent_m")?.let { Units.elev(it).toInt() }
+    val down = r.doubleOrNull("descent_m")?.let { Units.elev(it).toInt() }
     val b0 = r.intOrNull("battery_start"); val b1 = r.intOrNull("battery_end")
     val you = r.doubleOrNull("avg_rider_power_w")?.roundToInt(); val youMax = r.doubleOrNull("max_rider_power_w")?.roundToInt()
     val mot = r.doubleOrNull("avg_motor_power_w")?.roundToInt(); val motMax = r.doubleOrNull("max_motor_power_w")?.roundToInt()
     val hr = r.doubleOrNull("avg_heart_rate")?.roundToInt(); val hrMax = r.intOrNull("max_heart_rate")
-    val spd = r.doubleOrNull("avg_speed_kmh")?.let { Units.mph(it) }; val spdMax = r.doubleOrNull("max_speed_kmh")?.let { Units.mph(it) }
+    val spd = r.doubleOrNull("avg_speed_kmh")?.let { Units.speed(it) }; val spdMax = r.doubleOrNull("max_speed_kmh")?.let { Units.speed(it) }
     val cad = r.doubleOrNull("avg_cadence")?.roundToInt()
     val cells = listOf(
-        Cell("Distance", mi?.let { "%.1f".format(it) }, "mi", moving?.let { "${Units.duration(it)} moving" }),
-        Cell("Climb", up?.let { "%,d".format(it) }, "ft", down?.let { "%,d ft down".format(it) }),
-        Cell("Speed", spd?.let { "%.1f".format(it) }, "mph", spdMax?.let { "max %.1f".format(it) }),
+        Cell("Distance", mi?.let { "%.1f".format(it) }, Units.distUnit, moving?.let { "${Units.duration(it)} moving" }),
+        Cell("Climb", up?.let { "%,d".format(it) }, Units.elevUnit, down?.let { "%,d %s down".format(it, Units.elevUnit) }),
+        Cell("Speed", spd?.let { "%.1f".format(it) }, Units.speedUnit, spdMax?.let { "max %.1f".format(it) }),
         Cell("Battery", if (b0 != null && b1 != null) (if (b1 > b0) "+${b1 - b0}" else "−${b0 - b1}") else null, "%", if (b0 != null && b1 != null) "$b0 → $b1%" else null,
             if (b1 != null && b1 <= 20) c.crit else c.ink),
-        Cell("Per mile", perMi?.let { "%.1f".format(it) }, "%", "battery, whole ride", drainColor),
+        Cell(if (Units.metric) "Per km" else "Per mile", perMi?.let { "%.1f".format(it) }, "%", "battery, whole ride", drainColor),
         Cell("Heart rate", hr?.toString(), "bpm", hrMax?.let { "max $it" }),
         Cell("Rider", you?.toString(), "W", youMax?.let { "max %,d W".format(it) }, c.you),
         Cell("Motor", mot?.toString(), "W", motMax?.let { "max %,d W".format(it) }, c.motor),
@@ -469,19 +469,19 @@ private fun Readout(d: RideData, i: Int, bounds: List<Int>, zoneColors: List<Col
         Column(Modifier.weight(1f)) {
             Text(
                 "${Units.time(ti * 1000)} · ${Units.duration((ti - t0).toInt())} in" +
-                    (d.dist.getOrNull(i)?.let { " · %.2f mi".format(it) } ?: ""),
+                    (d.dist.getOrNull(i)?.let { " · %.2f %s".format(it, Units.distUnit) } ?: ""),
                 style = AvxType.mono, color = c.ink2,
             )
             Spacer(Modifier.height(3.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                d.speed.getOrNull(i)?.let { Val("%.1f mph".format(it)) }
+                d.speed.getOrNull(i)?.let { Val("%.1f %s".format(it, Units.speedUnit)) }
                 d.hr.getOrNull(i)?.let { Val("${it.toInt()} bpm" + (zone?.let { z -> " Z${z + 1}" } ?: ""), zone?.let { zoneColors[it] }) }
                 d.rider.getOrNull(i)?.let { Val("rider ${it.toInt()} W", c.you) }
                 d.motor.getOrNull(i)?.let { Val("motor ${it.toInt()} W", c.motor) }
-                d.alt.getOrNull(i)?.let { Val("%,d ft".format(it.toInt())) }
+                d.alt.getOrNull(i)?.let { Val("%,d %s".format(it.toInt(), Units.elevUnit)) }
                 d.assist.getOrNull(i)?.let { Val(AssistColors.name(it), AssistColors.of(it)) }
                 d.battery.getOrNull(i)?.let { Val("battery ${it.toInt()}%") }
-                d.drain.getOrNull(i)?.let { Val("drain %.1f %%/mi".format(it)) }
+                d.drain.getOrNull(i)?.let { Val("drain %.1f %%/%s".format(it, Units.distUnit)) }
             }
         }
         IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Clear selection", tint = c.ink2) }
@@ -687,7 +687,7 @@ private fun Chart(
                         if (v2 != null) append(if (isEmpty()) "rider ${fmt(v2)} $unit" else " · rider ${fmt(v2)}")
                         extra(s)?.let { append(" · $it") }
                         append("\n${hmm(elapsed(s))}")
-                        d.dist.getOrNull(s)?.let { append(" · %.1f mi".format(it)) }
+                        d.dist.getOrNull(s)?.let { append(" · %.1f %s".format(it, Units.distUnit)) }
                     }
                     val xDp = maxWidth * (s.toFloat() / (n - 1))
                     val bw = 150.dp
@@ -711,7 +711,7 @@ private fun Chart(
                     horizontalAlignment = when (j) { 0 -> Alignment.Start; 4 -> Alignment.End; else -> Alignment.CenterHorizontally },
                 ) {
                     Text(hmm(elapsed(i)), style = AvxType.mono, fontSize = 11.sp, color = label)
-                    d.dist.getOrNull(i)?.let { Text("%.1f mi".format(it), style = AvxType.mono, fontSize = 11.sp, color = label) }
+                    d.dist.getOrNull(i)?.let { Text("%.1f %s".format(it, Units.distUnit), style = AvxType.mono, fontSize = 11.sp, color = label) }
                 }
             }
         }
@@ -767,7 +767,7 @@ private fun DrainStretches(d: RideData, drainColor: Color, onPick: (Int) -> Unit
                 ) {
                     Column(Modifier.width(64.dp)) {
                         Text("%.1f".format(x.perMi), style = AvxType.num(18, FontWeight.SemiBold), color = drainColor)
-                        Text("%/mi", style = AvxType.mono, fontSize = 11.sp, color = c.mute)
+                        Text("%/${Units.distUnit}", style = AvxType.mono, fontSize = 11.sp, color = c.mute)
                     }
                     Column(Modifier.weight(1f)) {
                         Text("%.1f–%.1f mi · %s–%s".format(x.mi0, x.mi1, hm(x.t0), hm(x.t1)), fontSize = 13.sp, color = c.ink)

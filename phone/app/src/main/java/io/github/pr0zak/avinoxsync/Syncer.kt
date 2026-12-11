@@ -135,11 +135,11 @@ object RideNotice {
     suspend fun show(context: android.content.Context, prefs: Prefs, count: Int) {
         val r = Syncer.fetchRides(context, 1)?.firstOrNull() ?: return
         val id = r.optInt("id", -1).takeIf { it > 0 } ?: return
-        val miles = r.doubleOrNull("distance_km")?.let { Units.mi(it) }
+        val miles = r.doubleOrNull("distance_km")?.let { Units.dist(it) }
         val b0 = r.optInt("battery_start", -1); val b1 = r.optInt("battery_end", -1)
         val title = if (count > 1) "$count rides synced" else "Ride synced"
         val text = buildString {
-            if (miles != null) append("%.1f mi".format(miles))
+            if (miles != null) append("%.1f %s".format(miles, Units.distUnit))
             if (b0 >= 0 && b1 >= 0) append(if (miles != null) ", battery $b0% → $b1%" else "Battery $b0% → $b1%")
         }
         val nm = context.getSystemService(android.app.NotificationManager::class.java)

@@ -33,7 +33,6 @@ class SyncWidget : AppWidgetProvider() {
 
     companion object {
         private const val ACTION_SYNC = "io.github.pr0zak.avinoxsync.SYNC_NOW"
-        private const val KM_PER_MI = 1.609344
 
         /** The broadcast both widgets send for Sync now. */
         fun syncIntent(context: Context): Intent =
@@ -78,8 +77,9 @@ class SyncWidget : AppWidgetProvider() {
                     else -> "Bike"
                 },
             )
-            val odo = latest?.takeUnless { it.isNull("odometer_km") }?.getDouble("odometer_km")?.div(KM_PER_MI)
-            v.setTextViewText(R.id.widget_odo, odo?.let { "%,.0f mi".format(it) } ?: "")
+            Units.metric = Prefs(context).metric
+            val odo = latest?.takeUnless { it.isNull("odometer_km") }?.getDouble("odometer_km")?.let { Units.dist(it) }
+            v.setTextViewText(R.id.widget_odo, odo?.let { "%,.0f %s".format(it, Units.distUnit) } ?: "")
 
             v.setTextViewText(
                 R.id.widget_sync,

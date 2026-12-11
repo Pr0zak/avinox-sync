@@ -71,8 +71,8 @@ fun BikeScreen(m: BikeModel, onSuspension: () -> Unit) {
                 Lbl("Drive unit odometer")
                 val odo = latest?.doubleOrNull("odometer_km")
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(odo?.let { "%,.1f".format(it / Units.KM_PER_MI) } ?: "—", style = AvxType.num(44, FontWeight.Bold), color = c.ink)
-                    Text(" mi", fontSize = 15.sp, color = c.ink2, modifier = Modifier.padding(bottom = 8.dp))
+                    Text(odo?.let { "%,.1f".format(Units.dist(it)) } ?: "—", style = AvxType.num(44, FontWeight.Bold), color = c.ink)
+                    Text(" ${Units.distUnit}", fontSize = 15.sp, color = c.ink2, modifier = Modifier.padding(bottom = 8.dp))
                 }
                 Spacer(Modifier.height(6.dp))
                 val name = runCatching { BikeBle.bondedBike(context)?.name }.getOrNull()
@@ -124,7 +124,7 @@ private fun SuspensionCard(s: SuspensionSummary?, onOpen: () -> Unit) {
                 }
                 Column {
                     Text(s.profile ?: "Custom setup", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.ink)
-                    Text("${s.weightLbs} lb · ${s.style} · ${s.wheel}", fontSize = 12.sp, color = c.ink2)
+                    Text("${Units.weight(s.weightLbs)} ${Units.weightUnit} · ${s.style} · ${s.wheel}", fontSize = 12.sp, color = c.ink2)
                     Spacer(Modifier.height(8.dp))
                     Lbl("Fork ${s.forkLscName}")
                     Row(verticalAlignment = Alignment.Bottom) {

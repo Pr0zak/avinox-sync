@@ -8,6 +8,8 @@ import android.app.Application
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
+        Units.metric = Prefs(this).metric
+        ThemeMode.choice = Prefs(this).theme
         AppLog.init(this)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->

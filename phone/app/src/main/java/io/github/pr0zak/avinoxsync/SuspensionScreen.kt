@@ -488,7 +488,7 @@ fun SuspensionScreen(onBack: () -> Unit) {
             Panel(Modifier.clickable(onClickLabel = "Edit rider and bike") { sheet = SheetKind.Rider }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Rider and bike", style = AvxType.num(19, FontWeight.Bold), color = c.ink, modifier = Modifier.weight(1f))
-                    Num("${setup.weightLbs}", 20, unit = "lb")
+                    Num("${Units.weight(setup.weightLbs)}", 20, unit = Units.weightUnit)
                 }
                 Text("${styleName(setup.style)} · ${if (setup.wheel == "mullet") "27.5\" mullet" else "${setup.wheel}\""}${if (setup.wheel == kit.bike.wheels.first()) " (stock)" else ""}", fontSize = 13.sp, color = c.ink2)
                 Spacer(Modifier.height(8.dp))
@@ -1132,7 +1132,7 @@ private fun RiderSheet(kit: Kit, setup: Setup, onChange: (Setup) -> Unit, onDone
     Spacer(Modifier.height(12.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Weight with gear", color = Avx.c.ink2, modifier = Modifier.weight(1f))
-        Num("${setup.weightLbs}", 24, unit = "lb", color = Avx.c.accent)
+        Num("${Units.weight(setup.weightLbs)}", 24, unit = Units.weightUnit, color = Avx.c.accent)
     }
     Slider(
         setup.weightLbs.toFloat(), { onChange(setup.copy(weightLbs = it.toInt())) }, valueRange = 120f..260f, steps = 139,
