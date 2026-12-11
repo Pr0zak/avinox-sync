@@ -52,10 +52,11 @@ android {
         buildConfig = true
     }
 
-    // The app's signing key lives in phone/keystores/ (git-ignored), with its
-    // passwords in keystores/signing.properties. It is the key the first
-    // installs were signed with, so updates install over them; losing it
-    // means uninstalling the app to install a new one.
+    // The signing key (ZevoSync release key, made 2026-12-10) lives in
+    // phone/keystores/ (git-ignored), with its passwords in
+    // keystores/signing.properties. Google Play holds the same key as the app
+    // signing key, so GitHub APKs and Play installs update each other. Losing
+    // it means GitHub builds can no longer update installed copies.
     val signing = Properties().apply {
         val f = rootProject.file("keystores/signing.properties")
         if (f.exists()) f.inputStream().use { load(it) }

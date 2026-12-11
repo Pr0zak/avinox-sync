@@ -39,6 +39,7 @@ The dashboard address and passcode shown are examples.
 - [Ride file format and Bluetooth protocol notes](docs/FINDINGS.md)
 - [Bluetooth capture method](research/ble/README.md)
 - [Development and releases](docs/DEVELOPMENT.md)
+- [Privacy policy](docs/PRIVACY.md)
 
 ## What it does
 
