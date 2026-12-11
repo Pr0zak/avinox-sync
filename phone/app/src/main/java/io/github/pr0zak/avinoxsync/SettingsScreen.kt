@@ -271,6 +271,12 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 }
                 Hint("Same Wi-Fi only, unencrypted. Stops after 60 min idle. A new passcode on each start.")
                 io.github.pr0zak.avinoxsync.web.DashboardService.status?.let { Hint(it) }
+                if (running != null) {
+                    val visit = io.github.pr0zak.avinoxsync.web.DashboardService.lastVisit
+                    val ownIp = running.removePrefix("http://").substringBefore(':')
+                    Hint(visit?.let { v -> "Last visit from ${v.address}${if (v.address == ownIp) " (this phone)" else ""} at ${Units.time(v.at)}" }
+                        ?: "No visits since it started")
+                }
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.foundation.text.selection.SelectionContainer(Modifier.weight(1f)) {

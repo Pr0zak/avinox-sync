@@ -57,7 +57,13 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * The API answers in the server's JSON shapes, from the phone's store.
  */
-class DashboardServer(private val context: Context, private val host: String, val port: Int, private val onActivity: () -> Unit) {
+class DashboardServer(
+    private val context: Context,
+    private val host: String,
+    val port: Int,
+    private val onVisit: (address: String) -> Unit = {},
+    private val onActivity: () -> Unit,
+) {
     private val sessions = ConcurrentHashMap.newKeySet<String>()
     private val loginLock = kotlinx.coroutines.sync.Mutex()
     private val failures = HashMap<String, Pair<Int, Long>>() // address -> (count, locked until); guarded by `this`
@@ -76,6 +82,9 @@ class DashboardServer(private val context: Context, private val host: String, va
                 call.response.header("X-Content-Type-Options", "nosniff")
                 call.response.header("X-Frame-Options", "DENY")
                 call.response.header(HttpHeaders.CacheControl, "no-store")
+                // Every request that reaches the phone, even a refused one, so Settings can show
+                // whether a browser got here at all.
+                onVisit(call.request.local.remoteAddress)
                 if (call.request.header(HttpHeaders.Host) != "$host:$port") {
                     call.respondText("Wrong address", status = HttpStatusCode(421, "Misdirected Request"))
                     finish()

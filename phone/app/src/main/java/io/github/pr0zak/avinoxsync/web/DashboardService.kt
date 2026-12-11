@@ -68,7 +68,9 @@ class DashboardService : Service() {
         for (attempt in 0 until (if (fixed > 0) 1 else 5)) {
             port = if (fixed > 0) fixed else Prefs.RANDOM_PORTS.first + rng.nextInt(Prefs.RANDOM_PORTS.count())
             try {
-                server = DashboardServer(applicationContext, ip, port) { lastActivity = System.currentTimeMillis() }.also { it.start() }
+                server = DashboardServer(applicationContext, ip, port, onVisit = { lastVisit = Visit(it, System.currentTimeMillis()) }) {
+                    lastActivity = System.currentTimeMillis()
+                }.also { it.start() }
                 lastError = null
                 break
             } catch (e: Exception) {
@@ -86,6 +88,7 @@ class DashboardService : Service() {
         }
         val address = "http://$ip:$port"
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, notification(address))
+        lastVisit = null
         running = address
         current = server
         status = null
@@ -162,6 +165,10 @@ class DashboardService : Service() {
             private set
         /** Why it stopped or did not start, when it did not stop on request. */
         var status by mutableStateOf<String?>(null)
+
+        /** The last device that reached the dashboard (any request, even a refused one), since it started. */
+        data class Visit(val address: String, val at: Long)
+        var lastVisit by mutableStateOf<Visit?>(null)
 
         /** Starts it with a new passcode, or says why not (not on Wi-Fi). Returns the passcode, or null. */
         fun start(context: Context): String? {
