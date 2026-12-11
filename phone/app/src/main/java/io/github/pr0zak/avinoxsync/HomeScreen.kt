@@ -281,6 +281,12 @@ private fun Cells(pct: Int?, color: Color, charging: Boolean, limit: Int?, modif
                 val upTo = shown + (target - shown) * fill
                 val g = ((upTo - lo) * 10f).coerceIn(0f, 1f)
                 if (g > f) drawRoundRect(c.you.copy(alpha = 0.35f * (1f - fill * 0.5f)), Offset(x + w * f, 0f), Size(w * (g - f), size.height), r)
+                // A blue bolt in each cell still to charge, lit as the sweep passes it.
+                val mid = lo + 0.05f
+                if (f < 0.5f && mid <= target + 0.001f) {
+                    val lit = if (upTo >= mid) 1f else 0.35f
+                    bolt(Offset(x + w / 2f, size.height / 2f), size.height * 0.78f, c.you.copy(alpha = lit))
+                }
             }
         }
         if (limit != null) {
@@ -290,6 +296,21 @@ private fun Cells(pct: Int?, color: Color, charging: Boolean, limit: Int?, modif
             drawLine(ink, Offset(x, -2.dp.toPx()), Offset(x, size.height + 2.dp.toPx()), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
         }
     }
+}
+
+/** A small lightning bolt centred on [center], [h] tall. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.bolt(center: Offset, h: Float, color: Color) {
+    val w = h * 0.62f
+    val p = androidx.compose.ui.graphics.Path().apply {
+        moveTo(center.x + w * 0.12f, center.y - h / 2f)
+        lineTo(center.x - w * 0.45f, center.y + h * 0.08f)
+        lineTo(center.x - w * 0.02f, center.y + h * 0.08f)
+        lineTo(center.x - w * 0.14f, center.y + h / 2f)
+        lineTo(center.x + w * 0.45f, center.y - h * 0.1f)
+        lineTo(center.x + w * 0.02f, center.y - h * 0.1f)
+        close()
+    }
+    drawPath(p, color)
 }
 
 @Composable
