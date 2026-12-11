@@ -1,5 +1,6 @@
 package io.github.pr0zak.avinoxsync
 
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -164,9 +165,27 @@ private fun BatteryHero(m: BikeModel) {
     val pulse = rememberInfiniteTransition(label = "pulse")
     val glowA = pulse.animateFloat(0.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "glow")
     val glow = if (still) 1f else glowA.value
+    // While charging, the card glows in the accent colour and pulses slowly.
+    val glowing = charging
+    val halo = if (!glowing) 0f else if (still) 0.6f else 0.3f + 0.7f * glowA.value
     Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.panel)
-            .border(1.dp, c.line, RoundedCornerShape(22.dp)).topo(c.topo, 3),
+        Modifier.fillMaxWidth()
+            .drawBehind {
+                if (halo > 0f) {
+                    val rad = 22.dp.toPx()
+                    for (k in 1..6) {
+                        val grow = k * 2.dp.toPx()
+                        drawRoundRect(
+                            c.accent.copy(alpha = halo * 0.16f * (1f - k / 7f)),
+                            topLeft = Offset(-grow, -grow), size = Size(size.width + grow * 2, size.height + grow * 2),
+                            cornerRadius = CornerRadius(rad + grow), style = Stroke(2.dp.toPx()),
+                        )
+                    }
+                }
+            }
+            .clip(RoundedCornerShape(22.dp)).background(c.panel)
+            .border(1.dp, if (halo > 0f) lerp(c.line, c.accent, 0.35f + 0.5f * halo) else c.line, RoundedCornerShape(22.dp))
+            .topo(c.topo, 3),
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

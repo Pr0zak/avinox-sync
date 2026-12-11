@@ -107,6 +107,18 @@ class MainActivity : ComponentActivity() {
         }
         if (BuildConfig.DEBUG && intent?.hasExtra("demoCharging") == true) {
             DemoFlags.charging = intent.getBooleanExtra("demoCharging", false)
+            // `--ei demoBattery N` starts the demo at N% and adds 1% every 0.3 s, up to the 80% limit.
+            val start = intent.getIntExtra("demoBattery", -1)
+            if (DemoFlags.charging && start in 0..100) {
+                DemoFlags.battery = start
+                lifecycleScope.launch {
+                    while (DemoFlags.charging && DemoFlags.battery < 80) {
+                        kotlinx.coroutines.delay(300); DemoFlags.battery++
+                    }
+                    // At the limit a real bike stops charging and stays plugged in.
+                    if (DemoFlags.battery >= 80) { DemoFlags.plugged = true; DemoFlags.charging = false }
+                }
+            }
         }
         if (BuildConfig.DEBUG && intent?.hasExtra("demoPlugged") == true) {
             DemoFlags.plugged = intent.getBooleanExtra("demoPlugged", false)
