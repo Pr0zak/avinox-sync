@@ -47,7 +47,6 @@ class DashboardService : Service() {
         if (server != null) return START_NOT_STICKY
         val wifi = wifiNetwork(this)
         // Foreground first: Android requires it soon after startForegroundService, even when we stop at once.
-        val fixed = Prefs(this).dashboardPort
         val note = notification(if (wifi == null) "Starting…" else "Starting on ${wifi.second}…")
         // The specialUse type exists from Android 14; passing it earlier throws.
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -61,12 +60,12 @@ class DashboardService : Service() {
             return START_NOT_STICKY
         }
         val (network, ip) = wifi
-        // A fixed port is tried once; a random one up to five times, in case one is taken.
+        // A random port, tried up to five times in case one is taken.
         val rng = java.security.SecureRandom()
         var port = 0
         var lastError: Exception? = null
-        for (attempt in 0 until (if (fixed > 0) 1 else 5)) {
-            port = if (fixed > 0) fixed else Prefs.RANDOM_PORTS.first + rng.nextInt(Prefs.RANDOM_PORTS.count())
+        for (attempt in 0 until 5) {
+            port = Prefs.RANDOM_PORTS.first + rng.nextInt(Prefs.RANDOM_PORTS.count())
             try {
                 server = DashboardServer(applicationContext, ip, port, onVisit = { lastVisit = Visit(it, System.currentTimeMillis()) }) {
                     lastActivity = System.currentTimeMillis()

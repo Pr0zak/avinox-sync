@@ -24,13 +24,6 @@ class Prefs(context: Context) {
         get() = sp.getString("health_url", null) ?: sp.getString("myvitals_url", "") ?: ""
         set(v) = sp.edit().putString("health_url", v.trim().trimEnd('/')).remove("myvitals_url").apply()
 
-    /**
-     * A fixed port for the dashboard, 1024-65535 (Android lets an app use only ports from
-     * 1024 up); 0 = a random port on each start.
-     */
-    var dashboardPort: Int
-        get() = sp.getInt("dashboard_port", 0).takeIf { it in 1024..65535 } ?: 0
-        set(v) = sp.edit().putInt("dashboard_port", v).apply()
 
     /** "system", "light" or "dark". */
     var theme: String

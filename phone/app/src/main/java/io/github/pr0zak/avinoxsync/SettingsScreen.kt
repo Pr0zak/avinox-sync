@@ -104,9 +104,6 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
     }
     var dashNote by remember { mutableStateOf<String?>(null) }
     var dashCode by remember { mutableStateOf(io.github.pr0zak.avinoxsync.web.DashboardServer.passcode(context)) }
-    var fixedPort by remember { mutableStateOf(prefs.dashboardPort > 0) }
-    var portText by remember { mutableStateOf(prefs.dashboardPort.takeIf { it > 0 }?.toString() ?: "8642") }
-    var portSaves by remember { mutableStateOf(0) }
     var archiveBusy by remember { mutableStateOf(false) }
     var archiveNote by remember { mutableStateOf<String?>(null) }
     var pendingSettings by remember { mutableStateOf<io.github.pr0zak.avinoxsync.store.Archive.Settings?>(null) }
@@ -275,7 +272,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                         Icon(Icons.Filled.ContentCopy, "Copy the address", Modifier.size(20.dp))
                     }
                 }
-                Hint("Same Wi-Fi only, unencrypted. Turns off after 60 min idle. A new passcode each time it turns on.")
+                Hint("Same Wi-Fi only, unencrypted. Turns off after 60 min idle. A new passcode and port each time it turns on.")
                 io.github.pr0zak.avinoxsync.web.DashboardService.status?.let { Hint(it) }
                 if (running != null) {
                     val visit = io.github.pr0zak.avinoxsync.web.DashboardService.lastVisit
@@ -293,33 +290,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                     }
                 }
                 dashNote?.let { Hint(it) }
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Same port every time", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    Switch(checked = fixedPort, onCheckedChange = { on ->
-                        fixedPort = on
-                        if (!on) { prefs.dashboardPort = 0; dashNote = if (running != null) "A random port from the next time it turns on." else null }
-                    })
-                }
-                if (fixedPort) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            portText, { v -> portText = v.filter { it.isDigit() }.take(5) },
-                            label = { Text("Port") }, singleLine = true, modifier = Modifier.width(120.dp),
-                            isError = portText.toIntOrNull()?.let { it !in 1024..65535 } ?: true,
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        val wanted = portText.toIntOrNull()
-                        TextButton(enabled = wanted != null && wanted in 1024..65535 && wanted != prefs.dashboardPort, onClick = {
-                            prefs.dashboardPort = wanted!!
-                            dashNote = if (running != null) "Port $wanted saved. Used from the next time it turns on." else "Port $wanted saved."
-                            portSaves++
-                        }) { Text("Save") }
-                    }
-                    Hint(if (portText.toIntOrNull()?.let { it in 1024..65535 } == true) "From 1024 to 65535. Android apps cannot use lower ports, such as 80 or 443."
-                        else "Not a port from 1024 to 65535.")
-                } else Hint("A random port each time it turns on, shown in the address above.")
+
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = {

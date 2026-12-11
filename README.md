@@ -115,9 +115,8 @@ Settings → Dashboard → turn on **Dashboard on Wi-Fi**. Open the address show
 passcode from the same screen. It turns off after 60 minutes without use or
 when Wi-Fi drops.
 
-- Each time it turns on, it picks a new passcode and a random port (10000–32767). **Same
-  port every time** keeps one port instead, from 1024 to 65535. Android does
-  not let an app use ports below 1024, so 80 and 443 are not possible.
+- Each time it turns on, it picks a new passcode and a random port
+  (10000–32767).
 
 - Only devices on that Wi-Fi can reach it; it never listens on mobile data
   or a VPN.
