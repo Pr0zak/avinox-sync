@@ -7,6 +7,7 @@ import kotlinx.coroutines.withContext
 import io.github.pr0zak.avinoxsync.suspension.Catalog
 import io.github.pr0zak.avinoxsync.suspension.Kit
 import io.github.pr0zak.avinoxsync.suspension.kit
+import io.github.pr0zak.avinoxsync.suspension.kitOf
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -174,7 +175,7 @@ How to tune:
         val allowed = synchronized(this@AskAi) { if (usedToday(context) >= DAILY_LIMIT) false else { countUse(context); true } }
         if (!allowed) throw Failure("Daily Ask AI limit reached ($DAILY_LIMIT).")
 
-        val kit = Catalog.load(context).kit(setup.optString("bike").ifBlank { null })
+        val kit = Catalog.load(context).kitOf(setup)
         val body = JSONObject()
             .put("model", MODEL)
             .put("max_tokens", 16000)

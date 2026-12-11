@@ -172,9 +172,11 @@ let SUSP_ADJ = {};     // "fork_hsc" -> { side, key, short, name, part, max, hue
    to the pump step. It is a first guess: measure again after each change. */
 let SUSP_SAG = {};     // side -> { label, stroke, target, step, lo, hi, mmStep, what, how }
 
-function suspUseKit(bikeId) {
+/* The bike, with a fitted fork or shock in place of the stock one when the setup names it. */
+function suspUseKit(bikeId, forkId, shockId) {
   const bike = SUSP_CAT.bikes.find((b) => b.id === bikeId) || SUSP_CAT.bikes[0];
-  const fork = SUSP_CAT.forks.find((f) => f.id === bike.fork), shock = SUSP_CAT.shocks.find((x) => x.id === bike.shock);
+  const fork = SUSP_CAT.forks.find((f) => f.id === forkId) || SUSP_CAT.forks.find((f) => f.id === bike.fork);
+  const shock = SUSP_CAT.shocks.find((x) => x.id === shockId) || SUSP_CAT.shocks.find((x) => x.id === bike.shock);
   SUSP_KIT = { bike, fork, shock };
   SUSP_ADJ = {};
   for (const [side, part] of [["fork", fork], ["shock", shock]]) {
@@ -366,7 +368,7 @@ async function loadSuspensionData() {
     try { suspState = JSON.parse(localStorage.getItem(SUSP_LOCAL)); } catch (e) { suspState = null; }
     suspSyncNote = note;
   }
-  suspUseKit(suspState?.bike);
+  suspUseKit(suspState?.bike, suspState?.fork_part, suspState?.shock_part);
   if (!suspState) suspState = suspDefault();
   suspState.bike = SUSP_KIT.bike.id;
   const d = suspDefault();
@@ -838,7 +840,7 @@ function renderSuspensionBody() {
     suspKeyRow(ai));
 
   suspRoot.replaceChildren(
-    el("div", { class: "susp-head" }, el("div", {}, el("p", { class: "note", style: "margin:0", text: `${SUSP_KIT.bike.name}: ${SUSP_KIT.fork.short} fork, ${SUSP_KIT.shock.short} shock. Clicks are counted out from fully closed. The bike is picked in the app.` }),
+    el("div", { class: "susp-head" }, el("div", {}, el("p", { class: "note", style: "margin:0", text: `${SUSP_KIT.bike.name}: ${SUSP_KIT.fork.short} fork${SUSP_KIT.fork.id !== SUSP_KIT.bike.fork ? " (fitted)" : ""}, ${SUSP_KIT.shock.short} shock${SUSP_KIT.shock.id !== SUSP_KIT.bike.shock ? " (fitted)" : ""}. Clicks are counted out from fully closed. The bike is picked in the app.` }),
       SUSP_KIT.bike.missing ? el("p", { class: "note", style: "margin:4px 0 0", text: `Not published: ${SUSP_KIT.bike.missing}` }) : null), pill),
     el("div", { class: "susp-grid" }, el("div", { class: "susp-col" }, fork, sag), el("div", { class: "susp-col" }, shock, rider, diag, aiCard)),
     el("p", { id: "susp-sync", class: `note susp-center ${suspSyncNote ? "warn" : ""}`, text: suspSyncNote || "Saved on the phone on each change" }),

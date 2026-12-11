@@ -60,6 +60,8 @@ data class Bike(
     val missing: String?,
     /** Amflow's starting shock pressure by total weight: (kg, psi); the nearest row is used. Empty when Amflow gives none. */
     val shockPsiKg: List<Pair<Int, Int>>,
+    /** What Amflow and owners report about fitting a swap part, by part id. */
+    val fitNotes: Map<String, String>,
 ) {
     companion object {
         fun parse(o: JSONObject) = Bike(
@@ -72,6 +74,7 @@ data class Bike(
             wheels = o.optJSONArray("wheels")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: listOf("29"),
             status = o.optString("status", "partial"),
             missing = o.optString("missing").ifBlank { null },
+            fitNotes = o.optJSONObject("fit_notes")?.let { d -> d.keys().asSequence().associateWith { d.getString(it) } } ?: emptyMap(),
             shockPsiKg = o.optJSONArray("shock_psi_kg")?.let { a -> (0 until a.length()).map { a.getJSONArray(it).let { r -> r.getInt(0) to r.getInt(1) } } } ?: emptyList(),
         )
     }
@@ -144,6 +147,8 @@ data class Part(
     val reboundByPsi: List<PsiRow>,
     /** "weight": FOX's starting pressure is the rider's weight in lb as psi. */
     val psiRule: String?,
+    /** A part riders fit in place of the stock one. */
+    val swap: Boolean,
 ) {
     /** The starting clicks for an air pressure, if the part has such a table. */
     fun byPsi(psi: Int): Map<String, Int>? = reboundByPsi.firstOrNull { psi >= it.lo && psi < it.hi }?.clicks
@@ -228,6 +233,7 @@ data class Part(
                 tips = tips,
                 reboundByPsi = byPsi,
                 psiRule = o.optString("psi_rule").ifBlank { null },
+                swap = o.optBoolean("swap", false),
             )
         }
     }

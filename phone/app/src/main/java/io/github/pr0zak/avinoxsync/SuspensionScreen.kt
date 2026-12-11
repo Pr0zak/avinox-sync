@@ -87,6 +87,7 @@ import io.github.pr0zak.avinoxsync.suspension.Symptom
 import io.github.pr0zak.avinoxsync.suspension.baseline
 import io.github.pr0zak.avinoxsync.suspension.defaultSetup
 import io.github.pr0zak.avinoxsync.suspension.kit
+import io.github.pr0zak.avinoxsync.suspension.kitOf
 import io.github.pr0zak.avinoxsync.suspension.parseSetup
 import org.json.JSONArray
 import org.json.JSONObject
@@ -262,7 +263,7 @@ fun isValidSuspension(o: JSONObject): Boolean {
 suspend fun fetchSuspensionSummary(prefs: Prefs): SuspensionSummary? = withContext(Dispatchers.IO) {
     val obj = prefs.suspensionJson.takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
         ?: return@withContext null
-    val kit = Catalog.load(prefs.appContext).kit(obj.optString("bike").ifBlank { null })
+    val kit = Catalog.load(prefs.appContext).kitOf(obj)
     val setup = parseSetup(obj, kit)
     val arr = obj.optJSONArray("profiles")
     val profiles = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
@@ -336,7 +337,7 @@ fun SuspensionScreen(onBack: () -> Unit) {
 
     fun applyJson(obj: JSONObject) {
         otherBikes = obj.optJSONObject("other_bikes") ?: JSONObject()
-        kit = catalog.kit(obj.optString("bike").ifBlank { null })
+        kit = catalog.kitOf(obj)
         setup = parseSetup(obj, kit)
         sag = parseSag(obj.optJSONObject("sag"))
         val arr = obj.optJSONArray("profiles")
@@ -370,19 +371,30 @@ fun SuspensionScreen(onBack: () -> Unit) {
 
     fun payload(): String = bikeJson().apply { if (otherBikes.length() > 0) put("other_bikes", otherBikes) }.toString()
 
-    /** Switches to [id]: this bike's setup is kept, and the other bike's comes back as it was, or starts from its defaults. */
-    fun pickBike(id: String) {
-        if (id == kit.bike.id) return
-        val keep = JSONObject(otherBikes.toString()).put(kit.bike.id, bikeJson())
-        val saved = keep.optJSONObject(id)
-        keep.remove(id)
+    /**
+     * Switches to [k] (another bike, or a fork or shock fitted): this setup is kept, and the
+     * other one comes back as it was, or starts from its defaults.
+     */
+    fun pickKit(k: Kit) {
+        if (k.key == kit.key) return
+        val keep = JSONObject(otherBikes.toString()).put(kit.key, bikeJson())
+        val saved = keep.optJSONObject(k.key)
+        keep.remove(k.key)
         if (saved != null) {
             applyJson(saved.put("other_bikes", keep))
         } else {
-            val k = catalog.kit(id)
             kit = k
             profiles = defaultProfiles(k)
-            setup = baseline(k, setup.weightLbs, setup.style, k.bike.wheels.first(), defaultSetup(k))
+            val sameBike = k.bike.id == kit.bike.id
+            var fresh = baseline(k, setup.weightLbs, setup.style, if (sameBike) setup.wheel else k.bike.wheels.first(), defaultSetup(k))
+            // A fork or shock swapped on the same bike: the other part keeps its settings.
+            if (sameBike) for (fork in listOf(true, false)) {
+                if (k.part(fork).id != kit.part(fork).id) continue
+                val side = if (fork) "fork_" else "shock_"
+                fresh = fresh.copy(clicks = fresh.clicks + setup.clicks.filterKeys { it.startsWith(side) })
+                    .let { if (fork) it.copy(forkPsi = setup.forkPsi, forkLever = setup.forkLever) else it.copy(shockPsi = setup.shockPsi, lever = setup.lever) }
+            }
+            setup = fresh
             activeName = NO_PROFILE
             sag = emptyMap()
             otherBikes = keep
@@ -541,7 +553,7 @@ fun SuspensionScreen(onBack: () -> Unit) {
                         onChange = { a, v -> setup = setup.with(a, v) }, onDone = { sheet = null })
                     is SheetKind.Air -> AirSheet(kit, current.fork, setup, active, onChange = { setup = it }, onDone = { sheet = null })
                     SheetKind.Rider -> RiderSheet(kit, setup, onChange = { setup = it }, onDone = { sheet = null })
-                    SheetKind.Bike -> BikeSheet(catalog, kit.bike.id) { pickBike(it); sheet = null }
+                    SheetKind.Bike -> BikeSheet(catalog, kit) { pickKit(it); sheet = null }
                     SheetKind.Profiles -> ProfileSheet(
                         kit, profiles, activeName, changes,
                         onLoad = { p -> if (changes.isNotEmpty() && p.name != activeName) confirmLoad = p else loadProfile(p) },
@@ -823,6 +835,13 @@ private fun BikeRow(kit: Kit, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Lbl("Bike")
                 Text(kit.bike.name, fontWeight = FontWeight.SemiBold, color = c.ink)
+                if (!kit.stock) Text(
+                    listOfNotNull(
+                        kit.fork.takeIf { it.id != kit.bike.fork }?.let { "Fork fitted: ${it.name}" },
+                        kit.shock.takeIf { it.id != kit.bike.shock }?.let { "Shock fitted: ${it.name}" },
+                    ).joinToString(" · "),
+                    fontSize = 12.sp, color = c.ink2,
+                )
             }
             Text("Change", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.accent)
         }
@@ -831,30 +850,50 @@ private fun BikeRow(kit: Kit, onClick: () -> Unit) {
 }
 
 @Composable
-private fun BikeSheet(catalog: Catalog, current: String, onPick: (String) -> Unit) {
+private fun BikeSheet(catalog: Catalog, kit: Kit, onPick: (Kit) -> Unit) {
     val c = Avx.c
+    @Composable
+    fun option(on: Boolean, title: String, lines: List<Pair<String, Color>>, onClick: () -> Unit) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .background(if (on) c.accentSoft else c.panel2)
+                .border(1.dp, if (on) c.accent.copy(alpha = 0.5f) else c.line, RoundedCornerShape(12.dp))
+                .selectable(selected = on, role = Role.RadioButton, onClick = onClick).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.SemiBold, color = if (on) c.accent else c.ink)
+                lines.forEach { (t, col) -> Text(t, fontSize = 12.sp, color = col) }
+            }
+            if (on) Icon(Icons.Filled.CheckCircle, null, tint = c.accent, modifier = Modifier.size(20.dp))
+        }
+    }
     SheetTitle("Your bike")
-    Text("Each bike keeps its own dials and profiles on this phone.", fontSize = 12.5.sp, color = c.ink2)
+    Text("Each bike, and each fork or shock fitted, keeps its own dials and profiles on this phone.", fontSize = 12.5.sp, color = c.ink2)
     Spacer(Modifier.height(10.dp))
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         catalog.bikes.forEach { b ->
-            val on = b.id == current
             val fork = catalog.fork(b.fork)!!
             val shock = catalog.shock(b.shock)!!
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                    .background(if (on) c.accentSoft else c.panel2)
-                    .border(1.dp, if (on) c.accent.copy(alpha = 0.5f) else c.line, RoundedCornerShape(12.dp))
-                    .selectable(selected = on, role = Role.RadioButton) { onPick(b.id) }.padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(b.name, fontWeight = FontWeight.SemiBold, color = if (on) c.accent else c.ink)
-                    Text("${fork.short} · ${shock.short}${b.shockSize?.let { " $it" } ?: ""}", fontSize = 12.sp, color = c.ink2)
-                    Text(if (b.status == "full") "Every setting published" else "Some settings not published", fontSize = 11.5.sp,
-                        color = if (b.status == "full") c.mute else c.warn)
+            option(b.id == kit.bike.id, b.name, listOf(
+                "${fork.short} · ${shock.short}${b.shockSize?.let { " $it" } ?: ""}" to c.ink2,
+                (if (b.status == "full") "Every setting published" else "Some settings not published") to (if (b.status == "full") c.mute else c.warn),
+            )) { onPick(catalog.kit(b.id)) }
+        }
+        for (forkSide in listOf(true, false)) {
+            Spacer(Modifier.height(10.dp))
+            Lbl(if (forkSide) "Fork fitted" else "Shock fitted")
+            val stockId = if (forkSide) kit.bike.fork else kit.bike.shock
+            val parts = (if (forkSide) catalog.forks else catalog.shocks).filter { it.id == stockId || it.swap }
+            parts.sortedBy { it.id != stockId }.forEach { p ->
+                val current = (if (forkSide) kit.fork else kit.shock).id
+                val lines = buildList {
+                    if (p.id == stockId) add("As sold on the ${kit.bike.name.removePrefix("Amflow ")}" to c.mute)
+                    kit.bike.fitNotes[p.id]?.let { add(it to c.warn) }
                 }
-                if (on) Icon(Icons.Filled.CheckCircle, null, tint = c.accent, modifier = Modifier.size(20.dp))
+                option(p.id == current, p.name, lines) {
+                    onPick(if (forkSide) catalog.kit(kit.bike.id, p.id, kit.shock.id) else catalog.kit(kit.bike.id, kit.fork.id, p.id))
+                }
             }
         }
     }

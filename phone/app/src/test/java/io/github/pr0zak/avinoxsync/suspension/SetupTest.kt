@@ -184,3 +184,47 @@ class OtherBikesTest {
         assertEquals("pl-carbon", back.bike)
     }
 }
+
+/** A different fork or shock fitted. */
+class SwapTest {
+    private val cat = Catalog.parse(java.io.File("../../web/suspension-catalog.json").readText())
+
+    @Test
+    fun a_fitted_part_replaces_the_stock_one_and_is_saved() {
+        val kit = cat.kit("pl-carbon-pro", "fox38-factory-gripx2-2026", null)
+        assertEquals("fox38-factory-gripx2-2026", kit.fork.id)
+        assertEquals("fox-floatx-factory", kit.shock.id)
+        assertEquals("pl-carbon-pro|fox38-factory-gripx2-2026|fox-floatx-factory", kit.key)
+        val json = defaultSetup(kit).toJson(kit)
+        assertEquals("fox38-factory-gripx2-2026", json.getString("fork_part"))
+        assertTrue(!json.has("shock_part"))
+        assertEquals(kit.key, cat.kitOf(json).key)
+        assertEquals("pl-carbon-pro", cat.kit("pl-carbon-pro").key)
+    }
+
+    @Test
+    fun fox38_starts_from_its_own_chart() {
+        val kit = cat.kit("pl-carbon-pro", "fox38-factory-gripx2-2026", null)
+        val s = baseline(kit, 180, "balanced", "29", null)
+        assertEquals(106, s.forkPsi)                       // 38 E-Bike+ column, 180-190 lb
+        assertEquals(18, kit.adj("fork_lsc")!!.max)
+        assertEquals(10, s.get(kit.adj("fork_lsc")!!))
+        val k27 = cat.kit("pl-carbon-pro", "fox38-factory-gripx2-2027", null)
+        assertEquals(80, baseline(k27, 180, "balanced", "29", null).forkPsi)  // 2027 chart
+    }
+
+    @Test
+    fun float_x2_starts_from_fox_table_by_pressure() {
+        val kit = cat.kit("px-carbon-pro", null, "fox-floatx2-2026")
+        val s = baseline(kit, 180, "balanced", "mullet", null)
+        assertEquals(178, s.shockPsi)                       // Amflow PX table still sets the air
+        fun v(k: String) = s.get(kit.adj(k)!!)
+        assertEquals(listOf(9, 5, 9, 4), listOf(v("shock_lsr"), v("shock_hsr"), v("shock_lsc"), v("shock_hsc")))  // 160-180 psi row
+        assertTrue(SYMPTOMS.all { it.fits(kit) })
+    }
+
+    @Test
+    fun an_unknown_part_id_falls_back_to_stock() {
+        assertEquals("fox36-factory-gripx2", cat.kit("pl-carbon-pro", "nope", null).fork.id)
+    }
+}

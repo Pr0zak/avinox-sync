@@ -15,15 +15,28 @@ data class Kit(val bike: Bike, val fork: Part, val shock: Part) {
     /** The other knob of a concentric pair, if any. */
     fun partner(a: Adj): Adj? = a.a.partner?.let { adj(a.fork, it) }
 
+    /** The bike's own parts, with no swap. */
+    val stock: Boolean get() = fork.id == bike.fork && shock.id == bike.shock
+
+    /** Where this kit's setup is kept among the other bikes: the bike id, plus the parts when one is swapped. */
+    val key: String get() = if (stock) bike.id else "${bike.id}|${fork.id}|${shock.id}"
+
     /** The same parts as the PL Carbon Pro, whose built-in profiles were written for them. */
     val stockFox: Boolean get() = fork.id == "fox36-factory-gripx2" && shock.id == "fox-floatx-factory"
 }
 
-/** Which bike's kit a saved setup belongs to; an unknown or missing id is the catalog's first bike. */
-fun Catalog.kit(bikeId: String?): Kit {
+/**
+ * A bike with its stock parts, or with [forkId] / [shockId] fitted instead. An unknown or
+ * missing bike is the catalog's first; an unknown part is the stock one.
+ */
+fun Catalog.kit(bikeId: String?, forkId: String? = null, shockId: String? = null): Kit {
     val b = bike(bikeId) ?: defaultBike
-    return Kit(b, fork(b.fork)!!, shock(b.shock)!!)
+    return Kit(b, fork(forkId) ?: fork(b.fork)!!, shock(shockId) ?: shock(b.shock)!!)
 }
+
+/** The kit a saved setup (or one bike's entry in it) belongs to. */
+fun Catalog.kitOf(o: JSONObject): Kit =
+    kit(o.optString("bike").ifBlank { null }, o.optString("fork_part").ifBlank { null }, o.optString("shock_part").ifBlank { null })
 
 /** One click adjuster on one part. [key] ("fork_hsc") is how Ask AI and the setup JSON name it. */
 data class Adj(val fork: Boolean, val a: Adjuster) {
@@ -97,6 +110,8 @@ data class Setup(
 
     fun toJson(kit: Kit): JSONObject = JSONObject().apply {
         put("bike", bike)
+        if (kit.fork.id != kit.bike.fork) put("fork_part", kit.fork.id)
+        if (kit.shock.id != kit.bike.shock) put("shock_part", kit.shock.id)
         put("weight_lbs", weightLbs); put("style", style); put("wheel", wheel)
         for (fork in listOf(true, false)) {
             val o = JSONObject().put("psi", psi(fork))
