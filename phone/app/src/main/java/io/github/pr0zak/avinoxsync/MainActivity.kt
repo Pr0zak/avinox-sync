@@ -1,5 +1,8 @@
 package io.github.pr0zak.avinoxsync
 
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
 import android.Manifest
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -217,9 +220,15 @@ private fun AppNav(openRide: Int? = null, onOpened: () -> Unit = {}) {
             }
         },
     ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
-            when (tab) {
-                Tab.HOME -> Box(Modifier.statusBarsPadding()) {
+        // Swipe left and right between the tabs; the bottom bar and the pager stay in step.
+        val pager = rememberPagerState(initialPage = tab.ordinal) { Tab.entries.size }
+        LaunchedEffect(tab) { if (pager.currentPage != tab.ordinal) pager.animateScrollToPage(tab.ordinal) }
+        LaunchedEffect(pager) {
+            snapshotFlow { pager.settledPage }.collect { tab = Tab.entries[it] }
+        }
+        HorizontalPager(pager, Modifier.padding(pad).fillMaxSize(), beyondViewportPageCount = 1, key = { Tab.entries[it].name }) { page ->
+            when (Tab.entries[page]) {
+                Tab.HOME -> Box(Modifier.fillMaxSize().statusBarsPadding()) {
                     HomeScreen(
                         m,
                         onRides = { tab = Tab.RIDES },
@@ -228,9 +237,9 @@ private fun AppNav(openRide: Int? = null, onOpened: () -> Unit = {}) {
                         onSettings = { tab = Tab.SETTINGS },
                     )
                 }
-                Tab.RIDES -> Box(Modifier.statusBarsPadding()) { RidesScreen(m, onRide = { push("ride:$it") }) }
-                Tab.BIKE -> Box(Modifier.statusBarsPadding()) { BikeScreen(m, onSuspension = { push("suspension") }) }
-                Tab.SETTINGS -> SettingsScreen()
+                Tab.RIDES -> Box(Modifier.fillMaxSize().statusBarsPadding()) { RidesScreen(m, onRide = { push("ride:$it") }) }
+                Tab.BIKE -> Box(Modifier.fillMaxSize().statusBarsPadding()) { BikeScreen(m, onSuspension = { push("suspension") }) }
+                Tab.SETTINGS -> Box(Modifier.fillMaxSize()) { SettingsScreen() }
             }
         }
     }
