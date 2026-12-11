@@ -16,5 +16,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AvinoxSync"
+rootProject.name = "ZevoSync"
 include(":app")

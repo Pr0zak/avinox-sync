@@ -1,6 +1,6 @@
-<p align="center"><img src="docs/logo.svg" width="96" alt="Avinox Sync logo"></p>
+<p align="center"><img src="docs/logo.svg" width="96" alt="ZevoSync logo"></p>
 
-# Avinox Sync
+# ZevoSync
 
 Ride and bike-status tracking for e-bikes with the **DJI Avinox** drive system,
 kept on the phone instead of the vendor's cloud or Strava.
@@ -66,12 +66,12 @@ to Anthropic.
 
 ## Install
 
-Avinox Sync is not on Google Play; it installs from an APK file (Android 11
-or newer).
+ZevoSync is on its way to Google Play. Until then it installs from an APK
+file (Android 11 or newer).
 
 1. On the phone, open the newest `app-v*`
-   [release](https://github.com/Pr0zak/avinox-sync/releases) and download
-   `avinox-sync-<version>.apk`.
+   [release](https://github.com/Pr0zak/zevosync/releases) and download
+   `zevosync-<version>.apk`.
 2. Open the downloaded file (from the browser's downloads or the Files app).
 3. Android says the browser (or Files) is not allowed to install unknown
    apps. Tap **Settings**, turn on **Allow from this source**, go back, and
@@ -83,14 +83,14 @@ or newer).
    Files app.
 
 Later updates install from inside the app: Settings → App → **Check for
-updates**. The first time, Android asks to allow Avinox Sync to install
+updates**. The first time, Android asks to allow ZevoSync to install
 unknown apps; allow it, then tap the update again. Android installs an update
 only when it is signed with the same key as the installed app.
 
 Then:
 
 1. Pair the bike with the phone in the Avinox Ride app, as usual.
-2. Open **Avinox Sync** and allow Bluetooth and notifications.
+2. Open **ZevoSync** and allow Bluetooth and notifications.
 3. Turn the bike on and tap **Sync now**. New rides are downloaded and saved
    on the phone.
 4. Settings → Backup → **Choose folder**. For Google Drive, pick Drive in the
@@ -102,7 +102,7 @@ rides the phone does not have yet.
 Something not working, or a different bike? See
 [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md).
 
-Optional: allow **Usage access** for Avinox Sync in Android's settings. The
+Optional: allow **Usage access** for ZevoSync in Android's settings. The
 app then leaves the bike alone while Avinox Ride is in use, since both share
 the bike's Bluetooth link.
 
@@ -128,7 +128,7 @@ is billed to it; the app allows 40 a day.
 
 ## How the rides are read
 
-The bike records each ride itself. Avinox Sync downloads new rides over
+The bike records each ride itself. ZevoSync downloads new rides over
 Bluetooth, using the bond the Avinox Ride app already made, and keeps each
 ride as the bike's own `.proto` file, so a ride can be rebuilt when the
 parser improves. The file format and the Bluetooth protocol notes are in

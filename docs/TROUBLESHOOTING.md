@@ -1,6 +1,6 @@
 # Troubleshooting, Bluetooth tests and other bikes
 
-Avinox Sync is tested on one bike: an Amflow PL Carbon Pro with a DJI Avinox
+ZevoSync is tested on one bike: an Amflow PL Carbon Pro with a DJI Avinox
 drive unit, on Android 17. This page covers the usual problems, the
 Bluetooth tests built into the app, and what to collect when a bike behaves
 differently.
@@ -11,11 +11,11 @@ The line under **Sync now** on Home says what the last sync found.
 
 | Message | What it means |
 |---|---|
-| No paired bike | Android has no bonded Bluetooth device whose name starts with `AVINOX`. Pair the bike in the Avinox Ride app first; Avinox Sync uses that bond. |
+| No paired bike | Android has no bonded Bluetooth device whose name starts with `AVINOX`. Pair the bike in the Avinox Ride app first; ZevoSync uses that bond. |
 | Bluetooth is off | Bluetooth is switched off on the phone. |
 | Bluetooth permission needed | The app was not allowed "Nearby devices". Allow it in Android's app settings or when the app asks. |
 | Bike is off / Bike not nearby | The bike did not answer. It has to be switched on and within a few metres. |
-| Skipped, Avinox Ride in use | Avinox Ride ran in the last minutes and may hold the Bluetooth link. Close it and sync again. This check needs **Usage access** for Avinox Sync; without it the app does not skip. |
+| Skipped, Avinox Ride in use | Avinox Ride ran in the last minutes and may hold the Bluetooth link. Close it and sync again. This check needs **Usage access** for ZevoSync; without it the app does not skip. |
 | Up to date | The bike has no ride the phone does not already have. |
 | N new rides saved | Rides were downloaded and stored on the phone. |
 

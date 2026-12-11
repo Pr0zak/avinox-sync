@@ -1,4 +1,4 @@
-/* Avinox Rides dashboard. Plain JS, no build step.
+/* ZevoSync dashboard. Plain JS, no build step.
    Overview (#/), one ride (#/ride/<id>), what's collected (#/data). */
 "use strict";
 
@@ -1567,7 +1567,7 @@ async function render() {
   document.getElementById("title").textContent = TITLES[viewName];
   document.getElementById("crumb").hidden = true;
   setTools();
-  document.title = isRide ? "Ride · Avinox" : `${TITLES[viewName]} · Avinox`;
+  document.title = isRide ? "Ride · ZevoSync" : `${TITLES[viewName]} · ZevoSync`;
   const ub = document.getElementById("units");
   ub.textContent = units === "mi" ? "mi" : "km";
   ub.setAttribute("aria-label", units === "mi" ? "Units: US" : "Units: metric");

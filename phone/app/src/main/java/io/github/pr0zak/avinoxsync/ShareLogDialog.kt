@@ -69,7 +69,7 @@ fun ShareLogDialog(onClose: () -> Unit) {
             }
             step = "uploading"
             link = GistShare.upload(context, text.orEmpty())
-            AppLog.i("AvinoxSync", "log uploaded as a secret gist")
+            AppLog.i("ZevoSync", "log uploaded as a secret gist")
             step = "done"
         } catch (e: GistShare.Failure) {
             error = e.message.orEmpty(); step = "error"

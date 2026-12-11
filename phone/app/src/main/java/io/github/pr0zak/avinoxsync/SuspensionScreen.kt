@@ -345,7 +345,7 @@ private suspend fun saveAiKey(context: android.content.Context, key: String?): P
     throw e
 } catch (e: Exception) {
     // Not shown as is: an unexpected error's text could hold the key.
-    AppLog.w("AvinoxSync", "Ask AI failed: ${e.javaClass.simpleName}")
+    AppLog.w("ZevoSync", "Ask AI failed: ${e.javaClass.simpleName}")
     null to "Something went wrong (${e.javaClass.simpleName})."
 }
 
@@ -359,7 +359,7 @@ private suspend fun askAi(context: android.content.Context, feel: String, setup:
     throw e
 } catch (e: Exception) {
     // Not shown as is: an unexpected error's text could hold the key.
-    AppLog.w("AvinoxSync", "Ask AI failed: ${e.javaClass.simpleName}")
+    AppLog.w("ZevoSync", "Ask AI failed: ${e.javaClass.simpleName}")
     null to "Something went wrong (${e.javaClass.simpleName})."
 }
 

@@ -16,9 +16,9 @@ class InstallReceiver : BroadcastReceiver() {
                 else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_INTENT)
                 confirm?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let { context.startActivity(it) }
             }
-            PackageInstaller.STATUS_SUCCESS -> AppLog.i("AvinoxSync", "update installed")
+            PackageInstaller.STATUS_SUCCESS -> AppLog.i("ZevoSync", "update installed")
             else -> {
-                AppLog.w("AvinoxSync", "update install failed ($status): ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
+                AppLog.w("ZevoSync", "update install failed ($status): ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
                 Prefs(context).pendingUpdate = ""
             }
         }

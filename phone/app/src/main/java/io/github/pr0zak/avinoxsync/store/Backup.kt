@@ -17,15 +17,15 @@ import java.time.format.DateTimeFormatter
 /**
  * Daily backup to a folder the user picked once (any folder Android's
  * picker offers: phone storage, SD card, a synced cloud folder). Each
- * backup is the Export zip ([Archive]) named avinox-rides-<date>-<time>.zip;
+ * backup is the Export zip ([Archive]) named zevosync-backup-<date>-<time>.zip;
  * the newest 10 are kept, older ones deleted. Skipped when nothing changed
  * since the last backup.
  */
 object Backup {
     const val KEEP = 10
-    private const val PREFIX = "avinox-backup-"
+    private const val PREFIX = "zevosync-backup-"
     /** Only files with exactly these names are backups (listed, restored, pruned): never a user's own export. */
-    private val NAME = Regex("""^avinox-backup-\d{4}-\d{2}-\d{2}-\d{6}\.zip$""")
+    private val NAME = Regex("""^(?:zevosync|avinox)-backup-\d{4}-\d{2}-\d{2}-\d{6}\.zip$""") // avinox-: before the rename
     private val OLD_NAME = Regex("""^avinox-rides-\d{4}-\d{2}-\d{2}-\d{4}\.zip$""") // app 0.12.x test builds
     private const val DAY_MS = 20 * 3_600_000L // "daily", with slack for the worker's timing
     private val lock = Mutex()
@@ -111,7 +111,7 @@ object Backup {
                 Result(false, "Backup failed (${e.javaClass.simpleName}).")
             }
             prefs.lastBackupResult = r.message
-            AppLog.i("AvinoxSync", "backup: ${r.message}")
+            AppLog.i("ZevoSync", "backup: ${r.message}")
             r
         }
     }
@@ -139,7 +139,7 @@ object Backup {
     /** This app's backups in [tree], newest first (by the time in the name). */
     private fun backups(context: Context, tree: Uri): List<Item> =
         children(context, tree).filter { NAME.matches(it.name) || OLD_NAME.matches(it.name) }
-            .sortedByDescending { it.name.removePrefix(PREFIX).removePrefix("avinox-rides-").removeSuffix(".zip").padEnd(17, '0') }
+            .sortedByDescending { it.name.removePrefix(PREFIX).removePrefix("avinox-backup-").removePrefix("avinox-rides-").removeSuffix(".zip").padEnd(17, '0') }
 
     private fun prune(context: Context, tree: Uri): Int {
         val old = backups(context, tree).drop(KEEP)

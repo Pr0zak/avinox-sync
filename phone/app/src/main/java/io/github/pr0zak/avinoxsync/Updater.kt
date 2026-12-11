@@ -37,11 +37,12 @@ object Updater {
      * it cannot say (no release yet, not public, unreachable).
      */
     suspend fun latest(prefs: Prefs, force: Boolean = false): Release? = withContext(Dispatchers.IO) {
+        if (!BuildConfig.SELF_UPDATE) return@withContext null // the Play build updates through Play
         fromGitHub(prefs, force)
     }
 
     /** The GitHub repo the releases come from. */
-    const val REPO = "Pr0zak/avinox-sync"
+    const val REPO = "Pr0zak/zevosync"
     private const val CACHE_MS = 3 * 3_600_000L
     private const val ERROR_CACHE_MS = 5 * 60_000L
     private const val MAX_APK = 200_000_000L
@@ -129,6 +130,7 @@ object Updater {
      * new version shows "Updated" when it next opens.
      */
     suspend fun install(context: Context, prefs: Prefs, r: Release, progress: (String) -> Unit) {
+        check(BuildConfig.SELF_UPDATE) { "Updates come from Google Play." }
         val dir = File(context.getExternalFilesDir(null), "update").apply {
             mkdirs()
             listFiles()?.forEach { it.delete() }
@@ -138,7 +140,7 @@ object Updater {
         // Only this repo's release downloads on github.com.
         if (!isRepoDownload(r.apkPath)) throw IllegalStateException("not a release download of $REPO")
         val url = r.apkPath
-        val apk = File(dir, "avinox-sync-${r.version}.apk")
+        val apk = File(dir, "zevosync-${r.version}.apk")
         progress("Downloading ${r.version}…")
         withContext(Dispatchers.IO) {
             val conn = URL(url).openConnection() as HttpURLConnection
@@ -173,7 +175,7 @@ object Updater {
     }
 
     /** Thrown when Android has not allowed this app to install updates yet. */
-    class NeedsInstallPermission : Exception("Allow Avinox Sync to install updates.")
+    class NeedsInstallPermission : Exception("Allow ZevoSync to install updates.")
 
     /** The settings page where the user allows this app to install updates. */
     fun installPermissionIntent(context: Context) = Intent(
@@ -208,6 +210,7 @@ object Updater {
 
     /** Once a day, from the sync worker: notify when a newer release exists. */
     suspend fun dailyCheck(context: Context) {
+        if (!BuildConfig.SELF_UPDATE) return
         val prefs = Prefs(context)
         if (System.currentTimeMillis() - prefs.lastUpdateCheck < DAY_MS) return
         val r = runCatching { latest(prefs) }.getOrNull() ?: return
@@ -221,7 +224,7 @@ object Updater {
         )
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("Avinox Sync ${r.version} is available")
+            .setContentTitle("ZevoSync ${r.version} is available")
             .setContentText("Installed: ${installedVersion}.")
             .setContentIntent(open)
             .setAutoCancel(true)

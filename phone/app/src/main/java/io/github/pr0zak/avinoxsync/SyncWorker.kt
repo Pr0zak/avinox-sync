@@ -21,7 +21,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            AppLog.w("AvinoxSync", "backup failed", e)
+            AppLog.w("ZevoSync", "backup failed", e)
         }
         // Always succeed: a missed run (off Wi-Fi, bike away, server
         // offline) is retried by the next periodic run anyway.
@@ -29,8 +29,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 
     companion object {
-        private const val NAME = "avinox-sync"
-        private const val NOW = "avinox-sync-now"
+        private const val NAME = "zevosync"
+        private const val NOW = "zevosync-now"
         private const val TAG_NOW = "sync-now"
 
         /** One sync as soon as there is a network (the widget's Sync now). */

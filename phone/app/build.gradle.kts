@@ -12,7 +12,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.pr0zak.avinoxsync"
+        applicationId = "io.github.pr0zak.zevosync"
         minSdk = 30
         targetSdk = 36
         // One source of truth: phone/VERSION (e.g. 0.3.0). The release tag
@@ -25,6 +25,22 @@ android {
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"Ov23li2Cs0SzIMyc6v0X\"")
         versionCode = maj * 10000 + min * 100 + pat
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // Two builds from one source. "github": the APK on GitHub releases, which
+    // updates itself from them. "play": the Google Play build, which must not
+    // install updates itself (Play policy), so it has no updater and no
+    // REQUEST_INSTALL_PACKAGES permission (that lives in src/github/).
+    flavorDimensions += "store"
+    productFlavors {
+        create("github") {
+            dimension = "store"
+            buildConfigField("boolean", "SELF_UPDATE", "true")
+        }
+        create("play") {
+            dimension = "store"
+            buildConfigField("boolean", "SELF_UPDATE", "false")
+        }
     }
 
     // Room writes each schema version here; committed, so migrations can be tested.

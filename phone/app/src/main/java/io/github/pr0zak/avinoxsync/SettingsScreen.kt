@@ -178,7 +178,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                                     SyncWidget.refresh(context)
                                 }
                             }
-                        }) { Text(b.name.removePrefix("avinox-backup-").removePrefix("avinox-rides-").removeSuffix(".zip") + if (b.size > 0) "  ·  ${b.size / 1_000_000} MB" else "") }
+                        }) { Text(b.name.removePrefix("zevosync-backup-").removePrefix("avinox-backup-").removePrefix("avinox-rides-").removeSuffix(".zip") + if (b.size > 0) "  ·  ${b.size / 1_000_000} MB" else "") }
                     }
                 }
             },
@@ -298,7 +298,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(enabled = !archiveBusy, onClick = {
-                        exportLauncher.launch("avinox-rides-${java.time.LocalDate.now()}.zip")
+                        exportLauncher.launch("zevosync-rides-${java.time.LocalDate.now()}.zip")
                     }) { Text("Export") }
                     OutlinedButton(enabled = !archiveBusy, onClick = {
                         importLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
@@ -558,7 +558,11 @@ private fun AppUpdate(prefs: Prefs) {
         release = runCatching { Updater.latest(prefs) }.getOrNull()
         prefs.lastUpdateCheck = System.currentTimeMillis()
     }
-    Text("Avinox Sync ${Updater.installedVersion}", style = MaterialTheme.typography.bodyLarge)
+    Text("ZevoSync ${Updater.installedVersion}", style = MaterialTheme.typography.bodyLarge)
+    if (!BuildConfig.SELF_UPDATE) {
+        Hint("Updates come from Google Play.")
+        return
+    }
     val r = release
     if (Updater.isNewer(r) && r != null) {
         Spacer(Modifier.height(8.dp))

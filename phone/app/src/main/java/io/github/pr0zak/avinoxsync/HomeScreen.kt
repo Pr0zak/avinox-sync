@@ -94,7 +94,7 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             val name = runCatching { BikeBle.bondedBike(context)?.name }.getOrNull()
-            AppHead("Avinox", name ?: "No paired bike") { StateChip(m.state) }
+            AppHead("ZevoSync", name ?: "No paired bike") { StateChip(m.state) }
 
             BatteryHero(m)
             ActionRow(m, onSuspension)
@@ -129,7 +129,7 @@ fun HomeScreen(
             if (!rides.isNullOrEmpty()) WeeksCard(rides, m.now)
 
             Text(
-                "Avinox Sync ${Updater.installedVersion}",
+                "ZevoSync ${Updater.installedVersion}",
                 style = AvxType.mono, color = Avx.c.mute, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp),
             )

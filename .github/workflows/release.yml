@@ -43,18 +43,18 @@ jobs:
       - name: Build release APK
         working-directory: phone
         run: |
-          ./gradlew :app:assembleRelease --no-daemon -q
-          cp app/build/outputs/apk/release/app-release.apk "avinox-sync-${VERSION}.apk"
+          ./gradlew :app:assembleGithubRelease :app:bundlePlayRelease --no-daemon -q
+          cp app/build/outputs/apk/github/release/app-github-release.apk "zevosync-${VERSION}.apk"
 
       - name: Check signature
         working-directory: phone
         run: |
           bt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
-          "$bt/apksigner" verify --print-certs "avinox-sync-${VERSION}.apk" | grep -i 'SHA-256'
+          "$bt/apksigner" verify --print-certs "zevosync-${VERSION}.apk" | grep -i 'SHA-256'
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" "phone/avinox-sync-${VERSION}.apk" \
-            --title "Avinox Sync ${VERSION}" --generate-notes
+          gh release create "${GITHUB_REF_NAME}" "phone/zevosync-${VERSION}.apk" \
+            --title "ZevoSync ${VERSION}" --generate-notes

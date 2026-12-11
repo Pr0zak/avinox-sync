@@ -7,7 +7,7 @@ not affiliated with or endorsed by DJI or Avinox.
 
 Last updated: 2026-12-10.
 
-Avinox Sync now gets rides only from the bike over Bluetooth (§3), with the
+ZevoSync now gets rides only from the bike over Bluetooth (§3), with the
 same file format as below. Reading Avinox Ride's files over the phone's own
 adb was the first method; it was removed on 2026-12-10.
 
@@ -42,7 +42,7 @@ yields the ride and end-of-ride battery/odometer, not live status.
   `files/analytics`, `files/sdk`.
 
 Android ≥ 11 blocks ordinary apps (even with All-Files-Access) from reading
-another app's `Android/data`; access needs adb/shell-level reach. Avinox Sync
+another app's `Android/data`; access needs adb/shell-level reach. ZevoSync
 used to get it through the phone's own wireless-debugging adb. It now
 downloads the same files from the bike over BLE instead (§3).
 
@@ -178,7 +178,7 @@ No ECDH/key exchange appeared on connect (the bond already existed).
   - byte **14 bit 0 = HR assist** on/off (0x37/0x36); `57/23` (11 bytes)
     byte 4 also pushes 1/0 on each change.
   - **float32 LE at bytes 47 and 51**: ~28.3 slowly falling and ~25.4 —
-    two temperatures in °C, shown by Avinox Sync as drive unit and battery.
+    two temperatures in °C, shown by ZevoSync as drive unit and battery.
   - Shifting and pedalling on the stand changed nothing — no ride was
     recording in the app, consistent with live telemetry only during one.
 - **Capture 3 (16:34–16:38, 31 marks)**: modes as above;
@@ -207,7 +207,7 @@ No ECDH/key exchange appeared on connect (the bond already existed).
   Consequence: a client that sends these read requests could download rides
   with no Avinox Ride involvement. On the same phone it can reuse the
   existing bond (bonds are per device, not per app).
-- **Own client works (2026-10-14, Avinox Sync 0.5.0 debug):** with Avinox
+- **Own client works (2026-10-14, the app 0.5.0 debug, then named ZevoSync):** with Avinox
   Ride closed, `BikeBle` connected over the existing bond, read the GATT
   table — service FFF0 = **FFF5** handle 0x10 write/write-no-response (the
   phone→bike channel), **FFF4** 0x12 notify (bike→phone), **FFF3** 0x15
@@ -221,12 +221,12 @@ No ECDH/key exchange appeared on connect (the bond already existed).
   later (17:21:09).
   - **`57/80 [22 01 01]` → `0x05` = power off** — confirmed: sent when the
     owner tapped power off (17:22:02); `0x05` went silent 5 s later.
-  - **Power on — confirmed with Avinox Sync's own button (17:39–17:45):**
+  - **Power on — confirmed with ZevoSync's own button (17:39–17:45):**
     1. `57/0a [00]` → `0x27` wakes the drive unit's communication; `0x05`
        answers ~5 s later (the bike is not switched on yet);
     2. `57/80 [22 01 00]` → `0x05` (reply `00`) switches the bike on.
     The Avinox Ride app sends the same two, 9 s apart, after connecting.
-  - Never sent by Avinox Sync without a deliberate user action.
+  - Never sent by ZevoSync without a deliberate user action.
 - `00/4f` (233/265 bytes, 4×) and `00/01` (30 bytes) also contain 69 at fixed
   offsets — likely a full status/info dump.
 - `57/90` pages (`00`…`13`, phone asks by page byte) and most `57/07`
@@ -239,8 +239,8 @@ No ECDH/key exchange appeared on connect (the bond already existed).
   **Confirmed by the owner: this is the max charge limit** (set to 70 % in
   the Avinox Ride app). Read: `57/07 [26]` → `0x0b` answers
   `[00 26 01 <percent>]`. Write: `57/06 [26 01 <percent>]` → `0x0b`.
-  Avinox Sync reads and sets it (70/80/95/100 %, the app's choices);
-  setting 80 % from Avinox Sync was confirmed by read-back and the bike
+  ZevoSync reads and sets it (70/80/95/100 %, the app's choices);
+  setting 80 % from ZevoSync was confirmed by read-back and the bike
   started charging (2026-10-14 18:12).
 - More `57/09` fields from plugging in (2026-10-14 18:11): byte **61** =
   charger connected (3 plugged, 0 unplugged); **u16 at 58–59** ≈ 560–634
@@ -260,7 +260,7 @@ No ECDH/key exchange appeared on connect (the bond already existed).
   followed this up.
 
 Answered by the app: a second app on the same phone reuses Avinox Ride's
-bond and needs no handshake (above). Avinox Sync stays away while Avinox Ride
+bond and needs no handshake (above). ZevoSync stays away while Avinox Ride
 is in use, since both share the link. A reader on another device (Pi /
 ESP32) would need its own bond through "Tap Pair on bike control display";
 that is untested.

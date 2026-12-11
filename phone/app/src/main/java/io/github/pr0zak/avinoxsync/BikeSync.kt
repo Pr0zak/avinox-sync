@@ -66,10 +66,10 @@ object BikeSync {
                 store.ingest(d.data, "bike:${d.name}")
                 true
             } catch (e: io.github.pr0zak.avinoxsync.ride.RideParser.FormatException) {
-                AppLog.w("AvinoxSync", "bike ride ${d.name} is not a ride file", e)
+                AppLog.w("ZevoSync", "bike ride ${d.name} is not a ride file", e)
                 false
             } catch (e: Exception) {
-                AppLog.w("AvinoxSync", "bike ride ${d.name} not saved", e)
+                AppLog.w("ZevoSync", "bike ride ${d.name} not saved", e)
                 notSaved += d.ride
                 false
             }

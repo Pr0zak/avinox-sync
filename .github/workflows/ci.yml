@@ -17,4 +17,4 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build and unit tests (debug, unsigned key)
         working-directory: phone
-        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest --no-daemon -q
+        run: ./gradlew :app:assembleGithubDebug :app:assemblePlayDebug :app:testGithubDebugUnitTest --no-daemon -q

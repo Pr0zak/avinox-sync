@@ -212,7 +212,7 @@ object Gpx {
         if (pts.isEmpty()) return null
         val sb = StringBuilder()
         sb.append("""<?xml version="1.0" encoding="UTF-8"?>""").append('\n')
-        sb.append("""<gpx version="1.1" creator="Avinox Sync" xmlns="http://www.topografix.com/GPX/1/1" """)
+        sb.append("""<gpx version="1.1" creator="ZevoSync" xmlns="http://www.topografix.com/GPX/1/1" """)
         sb.append("""xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1">""").append('\n')
         sb.append("<trk><name>").append(name).append("</name><type>cycling</type><trkseg>\n")
         for (s in pts) {

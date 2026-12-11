@@ -372,14 +372,14 @@ class DashboardServer(private val context: Context, private val host: String, va
 
     private fun loginPage(message: String?): String = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Avinox Sync</title><style>
+<title>ZevoSync</title><style>
 body{font:16px system-ui,sans-serif;background:#111614;color:#e8efe9;display:grid;place-items:center;min-height:100vh;margin:0}
 form{background:#1a201d;padding:28px;border-radius:16px;width:min(320px,86vw)}
 h1{font-size:20px;margin:0 0 14px}input{width:100%;box-sizing:border-box;font:18px ui-monospace,monospace;padding:10px;border-radius:10px;border:1px solid #33403a;background:#111614;color:#e8efe9;letter-spacing:2px}
 button{margin-top:12px;width:100%;padding:10px;border:0;border-radius:10px;background:#4fd39f;color:#0b1410;font-weight:600;font-size:16px}
 p{color:#f2b04c;font-size:14px;margin:10px 0 0}small{color:#9aa8a1;display:block;margin-top:12px}
 </style></head><body><form method="post" action="/login">
-<h1>Avinox Sync</h1><input name="passcode" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" placeholder="Passcode" autofocus>
+<h1>ZevoSync</h1><input name="passcode" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" placeholder="Passcode" autofocus>
 <button type="submit">Open</button>${message?.let { "<p>${it.replace("<", "&lt;")}</p>" } ?: ""}
 <small>The passcode is in the app: Settings → Dashboard.</small></form></body></html>"""
 

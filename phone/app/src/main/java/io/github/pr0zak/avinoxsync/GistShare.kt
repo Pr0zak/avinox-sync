@@ -70,9 +70,9 @@ object GistShare {
     suspend fun upload(context: Context, text: String): String = withContext(Dispatchers.IO) {
         val token = SecretStore(context).get(SecretStore.GITHUB_TOKEN) ?: throw Failure("Not signed in to GitHub.")
         val body = JSONObject()
-            .put("description", "Avinox Sync log")
+            .put("description", "ZevoSync log")
             .put("public", false)
-            .put("files", JSONObject().put("avinox-sync-log.txt", JSONObject().put("content", text)))
+            .put("files", JSONObject().put("zevosync-log.txt", JSONObject().put("content", text)))
             .toString().toByteArray()
         val c = URL("https://api.github.com/gists").openConnection() as HttpURLConnection
         try {

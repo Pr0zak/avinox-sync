@@ -70,7 +70,7 @@ object AppLog {
             .getOrDefault(emptySet())
         val log = synchronized(this) { dir?.let { File(it, "app.log") }?.takeIf { it.exists() }?.readText().orEmpty() }
         val header = buildString {
-            appendLine("Avinox Sync ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            appendLine("ZevoSync ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("Rides on the phone: ${runCatching { io.github.pr0zak.avinoxsync.store.LocalStore(context).count() }.getOrDefault(-1)}")
             appendLine("Health server set: ${if (prefs.healthUrl.isNotBlank()) "yes" else "no"}")
@@ -130,13 +130,13 @@ object AppLog {
     /** Opens the share sheet with the cleaned log as a text file. */
     fun share(context: Context, text: String) {
         val dir = File(context.cacheDir, "share").apply { mkdirs() }
-        val f = File(dir, "avinox-sync-log.txt")
+        val f = File(dir, "zevosync-log.txt")
         f.writeText(text)
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", f)
         val send = Intent(Intent.ACTION_SEND)
             .setType("text/plain")
             .putExtra(Intent.EXTRA_STREAM, uri)
-            .putExtra(Intent.EXTRA_SUBJECT, "Avinox Sync log")
+            .putExtra(Intent.EXTRA_SUBJECT, "ZevoSync log")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         context.startActivity(Intent.createChooser(send, "Share the log").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }

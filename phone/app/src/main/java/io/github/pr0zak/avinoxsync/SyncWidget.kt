@@ -72,10 +72,10 @@ class SyncWidget : AppWidgetProvider() {
             v.setTextViewText(
                 R.id.widget_source,
                 when {
-                    useLive -> "Avinox · seen ${ago(liveAt!!, now)}"
-                    isServerLive && serverAt != null -> "Avinox · live sync"
-                    serverAt != null -> "Avinox · end of last ride"
-                    else -> "Avinox"
+                    useLive -> "Bike · seen ${ago(liveAt!!, now)}"
+                    isServerLive && serverAt != null -> "Bike · live sync"
+                    serverAt != null -> "Bike · end of last ride"
+                    else -> "Bike"
                 },
             )
             val odo = latest?.takeUnless { it.isNull("odometer_km") }?.getDouble("odometer_km")?.div(KM_PER_MI)

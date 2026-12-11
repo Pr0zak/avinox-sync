@@ -64,14 +64,14 @@ object Syncer {
     ): Result {
         // Rides summarized by an older parser are rebuilt from their files.
         runCatching { io.github.pr0zak.avinoxsync.store.LocalStore(context).rebuildIfParserChanged() }
-            .onFailure { AppLog.w("AvinoxSync", "rebuild failed", it) }
+            .onFailure { AppLog.w("ZevoSync", "rebuild failed", it) }
         // Rides straight from the bike over Bluetooth, if it is on and in range.
         val bike = try {
             BikeSync.run(context, manual, onStatus)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            AppLog.w("AvinoxSync", "bike sync failed", e)
+            AppLog.w("ZevoSync", "bike sync failed", e)
             null to (e.message ?: e.javaClass.simpleName)
         }
         val result = when {
@@ -83,13 +83,13 @@ object Syncer {
         // New rides to the integrations that are set up.
         try {
             io.github.pr0zak.avinoxsync.integrations.Integrations.runAll(context)
-                .forEach { AppLog.w("AvinoxSync", it) }
+                .forEach { AppLog.w("ZevoSync", it) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            AppLog.w("AvinoxSync", "integrations failed: ${e.javaClass.simpleName}")
+            AppLog.w("ZevoSync", "integrations failed: ${e.javaClass.simpleName}")
         }
-        AppLog.i("AvinoxSync", "sync result: ${result.message}")
+        AppLog.i("ZevoSync", "sync result: ${result.message}")
         val time = Units.dateTime(System.currentTimeMillis())
         prefs.lastResult = "$time — ${result.message}"
         prefs.lastSyncAt = System.currentTimeMillis()
@@ -105,7 +105,7 @@ object Syncer {
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: Exception) {
-        AppLog.w("AvinoxSync", "reading $what failed", e)
+        AppLog.w("ZevoSync", "reading $what failed", e)
         null
     }
 
