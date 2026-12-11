@@ -36,6 +36,17 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
 
 /*
  * Life-like FOX adjuster dials.
@@ -236,6 +247,38 @@ private fun Modifier.turnable(enabled: Boolean, key: Any, max: Int, value: () ->
         }
     }
 
+/**
+ * Feedback for a dial being edited: a slow glow pulse (0..1) on the part in focus, and on
+ * each click a click sound, a clock-tick vibration and a short brighter flash (0..1). The
+ * first value shown makes no sound. Returns (pulse, flash).
+ */
+@Composable
+private fun clickFeedback(value: Int, enabled: Boolean): Pair<Float, Float> {
+    if (!enabled) return 0f to 0f
+    val view = LocalView.current
+    val audio = remember { view.context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
+    val pulse by rememberInfiniteTransition(label = "glow").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "pulse",
+    )
+    val flash = remember { Animatable(0f) }
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(value) {
+        if (first) { first = false; return@LaunchedEffect }
+        view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        audio.playSoundEffect(android.media.AudioManager.FX_KEY_CLICK, 0.6f)
+        flash.snapTo(1f)
+        flash.animateTo(0f, tween(320))
+    }
+    return pulse to flash.value
+}
+
+/** A glowing ring at radius [r] around the part being edited. */
+private fun DrawScope.focusGlow(c: Offset, r: Float, color: Color, pulse: Float, flash: Float, width: Float) {
+    val a = (0.45f + 0.35f * pulse + 0.4f * flash).coerceAtMost(1f)
+    drawCircle(color.copy(alpha = a * 0.30f), r, c, style = Stroke(width * (3.2f + 1.5f * flash)))
+    drawCircle(color.copy(alpha = a), r, c, style = Stroke(width))
+}
+
 /** One knob on its scale (shock LSC / LSR). */
 @Composable
 fun AdjusterDial(
@@ -253,13 +296,12 @@ fun AdjusterDial(
 ) {
     val tm = rememberTextMeasurer()
     val t = dialTheme()
-    val haptic = LocalHapticFeedback.current
     val cur by rememberUpdatedState(value)
     val cb by rememberUpdatedState(onValueChange)
+    val (pulse, flash) = clickFeedback(value, onValueChange != null)
+    val glow = Avx.c.accent
     Canvas(
-        modifier.turnable(onValueChange != null, "single", max, { cur }) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); cb?.invoke(it)
-        },
+        modifier.turnable(onValueChange != null, "single", max, { cur }) { cb?.invoke(it) },
     ) {
         val d = size.minDimension
         val s = if (arrows != null) d * 0.74f else d
@@ -268,6 +310,7 @@ fun AdjusterDial(
         baseDisc(t, c, r + s * 0.025f)
         bezel(tm, t, c, r + s * 0.035f, max, value, profile, hue.accent, every, numbers, labelColor)
         knob(c, r, dialAngle(value, max), hue, r * 0.28f, r * 0.9f, 1f)
+        if (onValueChange != null) focusGlow(c, r + s * 0.02f, glow, pulse, flash, s * 0.016f)
         if (arrows != null) turnArrows(tm, c, s * 0.5f + d * 0.03f, arrows.first, arrows.second, labelColor)
     }
 }
@@ -293,15 +336,17 @@ fun ConcentricDial(
 ) {
     val tm = rememberTextMeasurer()
     val t = dialTheme()
-    val haptic = LocalHapticFeedback.current
     val curOuter by rememberUpdatedState(outer)
     val curInner by rememberUpdatedState(inner)
     val cb by rememberUpdatedState(onValueChange)
     val editMax = if (focus == DialFocus.Inner) innerMax else outerMax
+    val editing = onValueChange != null && focus != null
+    val (pulse, flash) = clickFeedback(if (focus == DialFocus.Inner) inner else outer, editing)
+    val glow = Avx.c.accent
     Canvas(
         modifier.turnable(onValueChange != null && focus != null, focus ?: "none", editMax, {
             if (focus == DialFocus.Inner) curInner else curOuter
-        }) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); cb?.invoke(it) },
+        }) { cb?.invoke(it) },
     ) {
         val d = size.minDimension
         val s = if (arrows != null) d * 0.74f else d
@@ -325,6 +370,11 @@ fun ConcentricDial(
         innerScale(c, hole + s * 0.006f, len, innerMax, inner, innerProfile, dimI)
         drawCircle(RingGap, hole, c)
         knob(c, smallR, dialAngle(inner, innerMax), innerHue, smallR * 0.28f, smallR * 0.9f, dimI)
+        // The part being edited glows: the outer ring's rim, or a ring round the inner knob.
+        if (editing) {
+            if (focus == DialFocus.Inner) focusGlow(c, smallR + s * 0.014f, glow, pulse, flash, s * 0.016f)
+            else focusGlow(c, bigR + s * 0.016f, glow, pulse, flash, s * 0.016f)
+        }
         if (arrows != null) turnArrows(tm, c, s * 0.5f + d * 0.03f, arrows.first, arrows.second, labelColor)
     }
 }
