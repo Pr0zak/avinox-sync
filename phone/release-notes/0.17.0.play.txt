@@ -1,0 +1,5 @@
+• Metric units (km, km/h, m, °C, kg) and a light or dark theme, with small switches at the top of every tab. The web dashboard follows the same choice.
+• Bike status icon: tap for when the bike was last seen, the battery, Sync now and Power.
+• Pick the bike and fitted fork or shock on the web dashboard.
+• The dashboard turns on with a switch, with a new passcode and port each time.
+• FIT files leave out the motor temperature.

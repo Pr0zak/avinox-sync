@@ -56,5 +56,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Hand-written notes from phone/release-notes/<version>.md when present.
+          notes="phone/release-notes/${VERSION}.md"
+          if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
           gh release create "${GITHUB_REF_NAME}" "phone/zevosync-${VERSION}.apk" \
-            --title "ZevoSync ${VERSION}" --generate-notes
+            --title "ZevoSync ${VERSION}" "$@"
