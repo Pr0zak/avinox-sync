@@ -166,7 +166,7 @@ private fun BatteryHero(m: BikeModel) {
     val pulse = rememberInfiniteTransition(label = "pulse")
     val glowA = pulse.animateFloat(0.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "glow")
     val glow = if (still) 1f else glowA.value
-    // While charging, the card glows in the accent colour and pulses slowly.
+    // While charging, the card glows electric blue and pulses slowly.
     val glowing = charging
     val halo = if (!glowing) 0f else if (still) 0.6f else 0.3f + 0.7f * glowA.value
     Box(
@@ -177,7 +177,7 @@ private fun BatteryHero(m: BikeModel) {
                     for (k in 0..8) {
                         val grow = k * 1.5f * density
                         drawRoundRect(
-                            c.accent.copy(alpha = halo * 0.42f * (1f - k / 9f) * (1f - k / 9f)),
+                            ElectricBlue.copy(alpha = halo * 0.42f * (1f - k / 9f) * (1f - k / 9f)),
                             topLeft = Offset(-grow, -grow), size = Size(size.width + grow * 2, size.height + grow * 2),
                             cornerRadius = CornerRadius(rad + grow), style = Stroke(1.6f * density),
                         )
@@ -185,7 +185,7 @@ private fun BatteryHero(m: BikeModel) {
                 }
             }
             .clip(RoundedCornerShape(22.dp)).background(c.panel)
-            .border(if (halo > 0f) 1.5.dp else 1.dp, if (halo > 0f) lerp(c.line, c.accent, 0.5f + 0.5f * halo) else c.line, RoundedCornerShape(22.dp))
+            .border(if (halo > 0f) 1.5.dp else 1.dp, if (halo > 0f) lerp(c.line, ElectricBlue, 0.5f + 0.5f * halo) else c.line, RoundedCornerShape(22.dp))
             .topo(c.topo, 3),
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
@@ -195,7 +195,7 @@ private fun BatteryHero(m: BikeModel) {
                     Spacer(Modifier.width(6.dp))
                 }
                 Lbl(b.line, Modifier.weight(1f), color = if (b.live) c.accent else c.ink2)
-                if (live?.charging == true) Icon(Icons.Filled.Bolt, "Charging", tint = c.accent, modifier = Modifier.size(18.dp))
+                if (live?.charging == true) Icon(Icons.Filled.Bolt, "Charging", tint = ElectricBlue, modifier = Modifier.size(18.dp))
                 else if (live?.plugged == true) Icon(Icons.Filled.Power, "Plugged in, not charging", tint = c.accent, modifier = Modifier.size(18.dp))
             }
             Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 10.dp)) {
@@ -212,10 +212,10 @@ private fun BatteryHero(m: BikeModel) {
                     }
                 }
             }
-            Cells(pct, level, charging, live?.chargeLimit, Modifier.padding(top = 10.dp, bottom = 8.dp))
+            Cells(pct, level, charging, live?.chargeLimit, live?.chargeW ?: 0, Modifier.padding(top = 10.dp, bottom = 8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val (note, noteCol) = when {
-                    charging -> ((live?.chargeW ?: 0).let { w -> if (w > 0) "Charging · $w W" else "Charging" }) to c.accent
+                    charging -> ((live?.chargeW ?: 0).let { w -> if (w > 0) "Charging · $w W" else "Charging" }) to ElectricBlue
                     ready -> "Plugged in · holding at max charge" to c.accent
                     pct == null -> "" to c.mute
                     pct <= 20 -> "Battery very low" to c.crit
@@ -241,83 +241,146 @@ private fun BatteryHero(m: BikeModel) {
     }
 }
 
-/** Ten battery cells; while charging the stretch up to the max fills in a loop. */
+/**
+ * Ten battery cells. While charging (the old app's look, moved from its ring to the cells):
+ * the charged cells turn electric blue, deep at the start and bright at the level, with a
+ * crackling current line, small white lightning bolts riding toward the level, each with a
+ * pulsing glow, and a flickering spark at the level; the stretch still to charge, up to the
+ * max, fills in blue in a loop. With Remove animations on, only the blue cells are drawn.
+ */
 @Composable
-private fun Cells(pct: Int?, color: Color, charging: Boolean, limit: Int?, modifier: Modifier) {
+private fun Cells(pct: Int?, color: Color, charging: Boolean, limit: Int?, chargeW: Int, modifier: Modifier) {
     val c = Avx.c
     val shown by animateFloatAsState((pct ?: 0) / 100f, tween(700), label = "cells")
     val still = rememberReduceMotion()
     val loop = rememberInfiniteTransition(label = "cells")
     val fillA = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing)), label = "fill")
     val fill = if (still) 1f else fillA.value
-    val glowA = loop.animateFloat(0.4f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "cellglow")
-    val glow = if (still) 0.7f else glowA.value
-    val zapA = loop.animateFloat(0f, 1000f, infiniteRepeatable(tween(100_000, easing = LinearEasing)), label = "zap")
-    val zap = (zapA.value * 1.2f).toInt()  // a new arc about every 80 ms
+    val glowA = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "beat")
+    // Bolts move faster with more charging power: ~1.1 s per spacing at 300 W.
+    val flowMs = (330_000 / chargeW.coerceIn(150, 900)).coerceIn(450, 1600)
+    val flowA = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(flowMs, easing = LinearEasing)), label = "flow")
+    // A counter that ticks ~14 times a second to redraw the crackle and the spark.
+    val crackleA = loop.animateFloat(0f, 1000f, infiniteRepeatable(tween(70_000, easing = LinearEasing)), label = "crackle")
     val ink = c.ink
     val spoken = buildString {
         append(if (pct != null) "Battery $pct%" else "Battery not known")
         if (charging) append(", charging")
         if (limit != null) append(", charges to $limit%")
     }
-    Canvas(modifier.fillMaxWidth().height(16.dp).semantics { contentDescription = spoken }) {
+    Canvas(modifier.fillMaxWidth().height(18.dp).semantics { contentDescription = spoken }) {
         val gap = 3.dp.toPx()
         val w = (size.width - gap * 9) / 10
+        val h = size.height
         val r = CornerRadius(3.dp.toPx())
         val target = ((limit ?: 100).coerceAtLeast((pct ?: 0) + 3).coerceAtMost(100)) / 100f
+        fun xOf(v: Float): Float {
+            val cell = (v * 10f).coerceIn(0f, 10f)
+            val i = cell.toInt().coerceAtMost(9)
+            return i * (w + gap) + w * (cell - i)
+        }
+        val level = xOf(shown)
+        val blue = androidx.compose.ui.graphics.Brush.horizontalGradient(
+            0f to ElectricBlueDeep, 1f to ElectricBlue, startX = 0f, endX = level.coerceAtLeast(1f),
+        )
+        val upTo = shown + (target - shown) * fill
         for (i in 0 until 10) {
             val x = i * (w + gap)
-            drawRoundRect(c.panel2, Offset(x, 0f), Size(w, size.height), r)
-            drawRoundRect(c.line, Offset(x, 0f), Size(w, size.height), r, style = Stroke(1.dp.toPx()))
+            drawRoundRect(c.panel2, Offset(x, 0f), Size(w, h), r)
+            drawRoundRect(c.line, Offset(x, 0f), Size(w, h), r, style = Stroke(1.dp.toPx()))
             val lo = i / 10f
             val f = ((shown - lo) * 10f).coerceIn(0f, 1f)
-            if (f > 0f && charging) {
-                // A soft glow around the filled cells while charging.
-                for (k in 1..3) {
-                    val g = k * 1.5f * density
-                    drawRoundRect(color.copy(alpha = 0.22f * glow * (1f - k / 4f)), Offset(x - g, -g), Size(w * f + g * 2, size.height + g * 2), CornerRadius(r.x + g))
-                }
-            }
-            if (f > 0f) drawRoundRect(color, Offset(x, 0f), Size(w * f, size.height), r)
             if (charging) {
                 // The stretch still to charge fills toward the max, then starts again.
-                val upTo = shown + (target - shown) * fill
                 val g = ((upTo - lo) * 10f).coerceIn(0f, 1f)
-                if (g > f) drawRoundRect(c.you.copy(alpha = 0.35f * (1f - fill * 0.5f)), Offset(x + w * f, 0f), Size(w * (g - f), size.height), r)
-            }
-        }
-        if (charging && !still) {
-            // Lightning: a blue zig-zag arc from the level to the sweep's head, redrawn a few
-            // times a second so it flickers and moves.
-            fun xOf(v: Float): Float {
-                val cell = (v * 10f).coerceIn(0f, 10f)
-                val i = cell.toInt().coerceAtMost(9)
-                return i * (w + gap) + w * (cell - i)
-            }
-            val x0 = xOf(shown); val x1 = xOf(shown + (target - shown) * fill)
-            if (x1 - x0 > 4.dp.toPx()) {
-                val rnd = java.util.Random(zap.toLong() * 7919L)
-                val step = 5.dp.toPx()
-                val path = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(x0, size.height / 2f)
-                    var x = x0
-                    while (x < x1) {
-                        x = (x + step * (0.6f + rnd.nextFloat() * 0.8f)).coerceAtMost(x1)
-                        lineTo(x, size.height * (0.15f + rnd.nextFloat() * 0.7f))
+                if (g > f) drawRoundRect(ElectricBlue.copy(alpha = 0.45f * (1f - fill * 0.6f)), Offset(x + w * f, 0f), Size(w * (g - f), h), r)
+                if (f > 0f) {
+                    for (k in 1..3) {
+                        val gr = k * 1.5f * density
+                        drawRoundRect(ElectricBlue.copy(alpha = 0.16f * (1f - k / 4f)), Offset(x - gr, -gr), Size(w * f + gr * 2, h + gr * 2), CornerRadius(r.x + gr))
                     }
+                    drawRoundRect(blue, Offset(x, 0f), Size(w * f, h), r)
                 }
-                drawPath(path, c.you.copy(alpha = 0.35f), style = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-                drawPath(path, lerp(c.you, Color.White, 0.45f), style = Stroke(1.4.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            } else if (f > 0f) drawRoundRect(color, Offset(x, 0f), Size(w * f, h), r)
+        }
+        if (charging && !still && level > 6.dp.toPx()) {
+            val crackle = crackleA.value.toLong()
+            // Crackling current: a jagged line through the charged cells.
+            run {
+                val rnd = java.util.Random(crackle)
+                val path = androidx.compose.ui.graphics.Path()
+                var x = 2.dp.toPx()
+                path.moveTo(x, h / 2f)
+                while (x < level - 2.dp.toPx()) {
+                    x = (x + 3.dp.toPx() + rnd.nextFloat() * 4.dp.toPx()).coerceAtMost(level - 2.dp.toPx())
+                    path.lineTo(x, h / 2f + (rnd.nextFloat() - 0.5f) * h * 0.55f)
+                }
+                drawPath(path, ElectricBlueLight.copy(alpha = 0.35f), style = Stroke(h * 0.3f, cap = StrokeCap.Round))
+                drawPath(path, Color.White.copy(alpha = 0.55f), style = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round))
+            }
+            // Lightning bolts riding toward the level, each glow pulsing a little out of step.
+            val spacing = 34.dp.toPx()
+            var bx = spacing * flowA.value
+            var k = 0
+            while (bx < level) {
+                val beat = 0.5f + 0.5f * kotlin.math.sin(glowA.value * 6.283f + k * 1.3f)
+                // Fade in near the start, out as they reach the level.
+                val edge = (bx / (10.dp.toPx())).coerceAtMost(1f) * ((level - bx) / (14.dp.toPx())).coerceIn(0f, 1f)
+                val p0 = Offset(bx, h / 2f)
+                val gr = h * 0.95f
+                drawCircle(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        0f to ElectricBlueLight.copy(alpha = (0.55f * beat + 0.15f) * edge), 1f to Color.Transparent,
+                        center = p0, radius = gr,
+                    ),
+                    radius = gr, center = p0,
+                )
+                val sz = h * (0.36f + 0.1f * beat)
+                val bolt = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(p0.x + sz * 0.2f, p0.y - sz)
+                    lineTo(p0.x - sz * 0.45f, p0.y + sz * 0.12f)
+                    lineTo(p0.x - sz * 0.02f, p0.y + sz * 0.12f)
+                    lineTo(p0.x - sz * 0.2f, p0.y + sz)
+                    lineTo(p0.x + sz * 0.45f, p0.y - sz * 0.15f)
+                    lineTo(p0.x + sz * 0.02f, p0.y - sz * 0.15f)
+                    close()
+                }
+                drawPath(bolt, Color.White.copy(alpha = (0.7f + 0.3f * beat) * edge))
+                bx += spacing; k++
+            }
+            // Spark at the level: a flickering burst with a few flying sparks.
+            run {
+                val rnd = java.util.Random(crackle * 31)
+                val flick = 0.6f + 0.4f * rnd.nextFloat()
+                val tip = Offset(level, h / 2f)
+                val sr = h * 1.1f
+                drawCircle(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        0f to Color.White.copy(alpha = 0.9f * flick), 0.35f to ElectricBlueLight.copy(alpha = 0.6f * flick),
+                        1f to Color.Transparent, center = tip, radius = sr,
+                    ),
+                    radius = sr, center = tip,
+                )
+                repeat(4) {
+                    val ang = rnd.nextFloat() * 6.283f
+                    val len = h * (0.5f + rnd.nextFloat() * 0.7f)
+                    val end = Offset(tip.x + len * kotlin.math.cos(ang), tip.y + len * kotlin.math.sin(ang))
+                    drawLine(ElectricBlueLight.copy(alpha = 0.8f * flick), tip, end, strokeWidth = 1.3.dp.toPx(), cap = StrokeCap.Round)
+                }
             }
         }
         if (limit != null) {
             // The max-charge setting as a tick through the cells.
-            val cell = (limit / 10f).coerceIn(0f, 10f)
-            val x = (cell.toInt().coerceAtMost(9)) * (w + gap) + w * (cell - cell.toInt().coerceAtMost(9))
-            drawLine(ink, Offset(x, -2.dp.toPx()), Offset(x, size.height + 2.dp.toPx()), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+            val x = xOf(limit / 100f)
+            drawLine(ink, Offset(x, -2.dp.toPx()), Offset(x, h + 2.dp.toPx()), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
         }
     }
 }
+
+/** The old app's charging colours. */
+private val ElectricBlue = Color(0xFF2F8BFF)
+private val ElectricBlueDeep = Color(0xFF1F4FB8)
+private val ElectricBlueLight = Color(0xFF9FD0FF)
 
 @Composable
 private fun TempTag(label: String, value: String, dot: Color? = null) {
