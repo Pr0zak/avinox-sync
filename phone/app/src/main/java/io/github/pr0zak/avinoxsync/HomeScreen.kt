@@ -173,18 +173,18 @@ private fun BatteryHero(m: BikeModel) {
             .drawBehind {
                 if (halo > 0f) {
                     val rad = 22.dp.toPx()
-                    for (k in 1..6) {
-                        val grow = k * 2.dp.toPx()
+                    for (k in 0..8) {
+                        val grow = k * 1.5f * density
                         drawRoundRect(
-                            c.accent.copy(alpha = halo * 0.16f * (1f - k / 7f)),
+                            c.accent.copy(alpha = halo * 0.42f * (1f - k / 9f) * (1f - k / 9f)),
                             topLeft = Offset(-grow, -grow), size = Size(size.width + grow * 2, size.height + grow * 2),
-                            cornerRadius = CornerRadius(rad + grow), style = Stroke(2.dp.toPx()),
+                            cornerRadius = CornerRadius(rad + grow), style = Stroke(1.6f * density),
                         )
                     }
                 }
             }
             .clip(RoundedCornerShape(22.dp)).background(c.panel)
-            .border(1.dp, if (halo > 0f) lerp(c.line, c.accent, 0.35f + 0.5f * halo) else c.line, RoundedCornerShape(22.dp))
+            .border(if (halo > 0f) 1.5.dp else 1.dp, if (halo > 0f) lerp(c.line, c.accent, 0.5f + 0.5f * halo) else c.line, RoundedCornerShape(22.dp))
             .topo(c.topo, 3),
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
@@ -249,6 +249,8 @@ private fun Cells(pct: Int?, color: Color, charging: Boolean, limit: Int?, modif
     val loop = rememberInfiniteTransition(label = "cells")
     val fillA = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing)), label = "fill")
     val fill = if (still) 1f else fillA.value
+    val glowA = loop.animateFloat(0.4f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "cellglow")
+    val glow = if (still) 0.7f else glowA.value
     val ink = c.ink
     val spoken = buildString {
         append(if (pct != null) "Battery $pct%" else "Battery not known")
@@ -266,6 +268,13 @@ private fun Cells(pct: Int?, color: Color, charging: Boolean, limit: Int?, modif
             drawRoundRect(c.line, Offset(x, 0f), Size(w, size.height), r, style = Stroke(1.dp.toPx()))
             val lo = i / 10f
             val f = ((shown - lo) * 10f).coerceIn(0f, 1f)
+            if (f > 0f && charging) {
+                // A soft glow around the filled cells while charging.
+                for (k in 1..3) {
+                    val g = k * 1.5f * density
+                    drawRoundRect(color.copy(alpha = 0.22f * glow * (1f - k / 4f)), Offset(x - g, -g), Size(w * f + g * 2, size.height + g * 2), CornerRadius(r.x + g))
+                }
+            }
             if (f > 0f) drawRoundRect(color, Offset(x, 0f), Size(w * f, size.height), r)
             if (charging) {
                 // The stretch still to charge fills toward the max, then starts again.
