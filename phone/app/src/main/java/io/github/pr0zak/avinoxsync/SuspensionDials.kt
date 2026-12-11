@@ -274,8 +274,10 @@ private fun clickFeedback(value: Int, enabled: Boolean): Pair<Float, Float> {
 
 /** A glowing ring at radius [r] around the part being edited. */
 private fun DrawScope.focusGlow(c: Offset, r: Float, color: Color, pulse: Float, flash: Float, width: Float) {
-    val a = (0.45f + 0.35f * pulse + 0.4f * flash).coerceAtMost(1f)
-    drawCircle(color.copy(alpha = a * 0.30f), r, c, style = Stroke(width * (3.2f + 1.5f * flash)))
+    // A soft ring in the part's own colour that breathes: faint at rest, bright at the top
+    // of each pulse, and brighter still for a moment on each click.
+    val a = (0.12f + 0.62f * pulse + 0.5f * flash).coerceAtMost(1f)
+    drawCircle(color.copy(alpha = a * 0.35f), r, c, style = Stroke(width * (2.2f + 1.8f * pulse + 1.5f * flash)))
     drawCircle(color.copy(alpha = a), r, c, style = Stroke(width))
 }
 
@@ -299,7 +301,6 @@ fun AdjusterDial(
     val cur by rememberUpdatedState(value)
     val cb by rememberUpdatedState(onValueChange)
     val (pulse, flash) = clickFeedback(value, onValueChange != null)
-    val glow = Avx.c.accent
     Canvas(
         modifier.turnable(onValueChange != null, "single", max, { cur }) { cb?.invoke(it) },
     ) {
@@ -310,7 +311,7 @@ fun AdjusterDial(
         baseDisc(t, c, r + s * 0.025f)
         bezel(tm, t, c, r + s * 0.035f, max, value, profile, hue.accent, every, numbers, labelColor)
         knob(c, r, dialAngle(value, max), hue, r * 0.28f, r * 0.9f, 1f)
-        if (onValueChange != null) focusGlow(c, r + s * 0.02f, glow, pulse, flash, s * 0.016f)
+        if (onValueChange != null) focusGlow(c, r + s * 0.012f, hue.accent, pulse, flash, s * 0.012f)
         if (arrows != null) turnArrows(tm, c, s * 0.5f + d * 0.03f, arrows.first, arrows.second, labelColor)
     }
 }
@@ -342,7 +343,6 @@ fun ConcentricDial(
     val editMax = if (focus == DialFocus.Inner) innerMax else outerMax
     val editing = onValueChange != null && focus != null
     val (pulse, flash) = clickFeedback(if (focus == DialFocus.Inner) inner else outer, editing)
-    val glow = Avx.c.accent
     Canvas(
         modifier.turnable(onValueChange != null && focus != null, focus ?: "none", editMax, {
             if (focus == DialFocus.Inner) curInner else curOuter
@@ -372,8 +372,8 @@ fun ConcentricDial(
         knob(c, smallR, dialAngle(inner, innerMax), innerHue, smallR * 0.28f, smallR * 0.9f, dimI)
         // The part being edited glows: the outer ring's rim, or a ring round the inner knob.
         if (editing) {
-            if (focus == DialFocus.Inner) focusGlow(c, smallR + s * 0.014f, glow, pulse, flash, s * 0.016f)
-            else focusGlow(c, bigR + s * 0.016f, glow, pulse, flash, s * 0.016f)
+            if (focus == DialFocus.Inner) focusGlow(c, smallR + s * 0.012f, innerHue.accent, pulse, flash, s * 0.012f)
+            else focusGlow(c, bigR + s * 0.004f, hue.accent, pulse, flash, s * 0.012f)
         }
         if (arrows != null) turnArrows(tm, c, s * 0.5f + d * 0.03f, arrows.first, arrows.second, labelColor)
     }
