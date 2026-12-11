@@ -212,7 +212,7 @@ private fun BatteryHero(m: BikeModel) {
                     }
                 }
             }
-            Cells(pct, level, charging, live?.chargeLimit, live?.chargeW ?: 0, Modifier.padding(top = 10.dp, bottom = 8.dp))
+            Cells(pct, level, charging, live?.chargeLimit, Modifier.padding(top = 10.dp, bottom = 8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val (note, noteCol) = when {
                     charging -> ((live?.chargeW ?: 0).let { w -> if (w > 0) "Charging · $w W" else "Charging" }) to ElectricBlue
@@ -244,22 +244,17 @@ private fun BatteryHero(m: BikeModel) {
 /**
  * Ten battery cells. While charging (the old app's look, moved from its ring to the cells):
  * the charged cells turn electric blue, deep at the start and bright at the level, with a
- * crackling current line, small white lightning bolts riding toward the level, each with a
- * pulsing glow, and a flickering spark at the level; the stretch still to charge, up to the
+ * crackling current line and a flickering spark at the level; the stretch still to charge, up to the
  * max, fills in blue in a loop. With Remove animations on, only the blue cells are drawn.
  */
 @Composable
-private fun Cells(pct: Int?, color: Color, charging: Boolean, limit: Int?, chargeW: Int, modifier: Modifier) {
+private fun Cells(pct: Int?, color: Color, charging: Boolean, limit: Int?, modifier: Modifier) {
     val c = Avx.c
     val shown by animateFloatAsState((pct ?: 0) / 100f, tween(700), label = "cells")
     val still = rememberReduceMotion()
     val loop = rememberInfiniteTransition(label = "cells")
     val fillA = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing)), label = "fill")
     val fill = if (still) 1f else fillA.value
-    val glowA = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "beat")
-    // Bolts move faster with more charging power: ~1.1 s per spacing at 300 W.
-    val flowMs = (330_000 / chargeW.coerceIn(150, 900)).coerceIn(450, 1600)
-    val flowA = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(flowMs, easing = LinearEasing)), label = "flow")
     // A counter that ticks ~14 times a second to redraw the crackle and the spark.
     val crackleA = loop.animateFloat(0f, 1000f, infiniteRepeatable(tween(70_000, easing = LinearEasing)), label = "crackle")
     val ink = c.ink
@@ -317,36 +312,6 @@ private fun Cells(pct: Int?, color: Color, charging: Boolean, limit: Int?, charg
                 }
                 drawPath(path, ElectricBlueLight.copy(alpha = 0.35f), style = Stroke(h * 0.3f, cap = StrokeCap.Round))
                 drawPath(path, Color.White.copy(alpha = 0.55f), style = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round))
-            }
-            // Lightning bolts riding toward the level, each glow pulsing a little out of step.
-            val spacing = 34.dp.toPx()
-            var bx = spacing * flowA.value
-            var k = 0
-            while (bx < level) {
-                val beat = 0.5f + 0.5f * kotlin.math.sin(glowA.value * 6.283f + k * 1.3f)
-                // Fade in near the start, out as they reach the level.
-                val edge = (bx / (10.dp.toPx())).coerceAtMost(1f) * ((level - bx) / (14.dp.toPx())).coerceIn(0f, 1f)
-                val p0 = Offset(bx, h / 2f)
-                val gr = h * 0.95f
-                drawCircle(
-                    androidx.compose.ui.graphics.Brush.radialGradient(
-                        0f to ElectricBlueLight.copy(alpha = (0.55f * beat + 0.15f) * edge), 1f to Color.Transparent,
-                        center = p0, radius = gr,
-                    ),
-                    radius = gr, center = p0,
-                )
-                val sz = h * (0.36f + 0.1f * beat)
-                val bolt = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(p0.x + sz * 0.2f, p0.y - sz)
-                    lineTo(p0.x - sz * 0.45f, p0.y + sz * 0.12f)
-                    lineTo(p0.x - sz * 0.02f, p0.y + sz * 0.12f)
-                    lineTo(p0.x - sz * 0.2f, p0.y + sz)
-                    lineTo(p0.x + sz * 0.45f, p0.y - sz * 0.15f)
-                    lineTo(p0.x + sz * 0.02f, p0.y - sz * 0.15f)
-                    close()
-                }
-                drawPath(bolt, Color.White.copy(alpha = (0.7f + 0.3f * beat) * edge))
-                bx += spacing; k++
             }
             // Spark at the level: a flickering burst with a few flying sparks.
             run {
