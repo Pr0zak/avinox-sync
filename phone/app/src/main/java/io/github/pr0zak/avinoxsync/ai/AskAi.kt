@@ -67,7 +67,7 @@ object AskAi {
                 val range = a.max?.let { "0-$it clicks" } ?: "clicks (the maker does not publish how many)"
                 lines += "- ${a.key}: $range. ${a.a.what}"
             }
-            if (!fork) p.lever?.let { l -> lines += "- The ${l.label.lowercase()} (${l.positions.joinToString("/")}) is a riding switch; never change it." }
+            p.lever?.let { l -> lines += "- The ${side}'s ${l.label.lowercase()} (${l.positions.joinToString("/")}) is set while riding; never change it." }
             return lines.joinToString("\n")
         }
         val wheels = if ("mullet" in kit.bike.wheels) "29\" wheels stock (a 27.5\" rear \"mullet\" is possible)" else "29\" wheels"
@@ -273,7 +273,8 @@ How to tune:
         fun dials(fork: Boolean, o: JSONObject) = kit.adjs.filter { it.fork == fork }.joinToString(", ") { a -> "${a.a.short} ${v(o, a.a.id)}${a.max?.let { "/$it" } ?: ""}" }
         val lines = mutableListOf(
             "Rider weight with gear: ${v(setup, "weight_lbs")} lb. Riding style: ${v(setup, "style")}. Rear wheel: $wheel.",
-            "Fork now: ${v(f, "psi")} psi, ${dials(true, f)}.",
+            "Fork now: ${v(f, "psi")} psi, ${dials(true, f)}" +
+                (kit.fork.lever?.let { l -> ", ${l.label.lowercase()} ${if (f.has("lever") && !f.isNull("lever")) v(f, "lever") else l.positions.first()}" } ?: "") + ".",
             "Shock now: ${v(s, "psi")} psi, ${dials(false, s)}" +
                 (kit.shock.lever?.let { l -> ", ${l.label.lowercase()} ${if (s.has("lever") && !s.isNull("lever")) v(s, "lever") else l.positions.first()}" } ?: "") + ".",
         )

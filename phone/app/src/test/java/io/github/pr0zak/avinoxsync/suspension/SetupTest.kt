@@ -108,3 +108,79 @@ class SetupTest {
         assertEquals(listOf(Change("Fork air", 94, 99, "psi"), Change("Shock LSR", 6, 4, "clicks")), c)
     }
 }
+
+/** The other builds: starting points from Amflow's shock tables and FOX's charts. */
+class OtherBikesTest {
+    private val cat = Catalog.parse(java.io.File("../../web/suspension-catalog.json").readText())
+    private fun k(id: String) = cat.kit(id)
+    private fun Setup.v(kit: Kit, key: String) = get(kit.adj(key)!!)
+
+    @Test
+    fun every_bike_has_a_valid_default_setup() {
+        for (b in cat.bikes) {
+            val kit = cat.kit(b.id)
+            val d = defaultSetup(kit)
+            assertEquals(b.id, d.bike)
+            assertEquals(b.wheels.first(), d.wheel)
+            for (a in kit.adjs) a.max?.let { m -> assertTrue("${b.id} ${a.key}", d.get(a) in Setup.UNSET..m) }
+            for (fork in listOf(true, false)) {
+                val s = kit.part(fork).sag
+                assertTrue("${b.id} psi", d.psi(fork) in s.psiLo..s.psiHi)
+            }
+        }
+    }
+
+    @Test
+    fun pl_carbon_starts_from_amflow_and_fox() {
+        val kit = k("pl-carbon")
+        val s = baseline(kit, 180, "balanced", "29", null)
+        assertEquals(99, s.forkPsi)              // FOX 36 E-Bike+ column, 180-190 lb
+        assertEquals(7, s.v(kit, "fork_lsr"))    // FOX GRIP rebound, 180-190 lb
+        assertEquals("OPEN", s.forkLever)
+        assertEquals(160, s.shockPsi)            // Amflow PL Carbon table, 80 kg (180 lb = 81.6 kg)
+        assertEquals(7, s.v(kit, "shock_lsr"))   // FOX FLOAT rebound at 160-180 psi
+    }
+
+    @Test
+    fun px_carbon_pro_uses_amflow_pressure_and_no_mullet_bump() {
+        val kit = k("px-carbon-pro")
+        val s = baseline(kit, 180, "balanced", "mullet", null)
+        assertEquals(178, s.shockPsi)            // Amflow PX table, 80 kg; sold as a mullet, so no +5
+        assertEquals(99, s.forkPsi)
+    }
+
+    @Test
+    fun px_carbon_shock_starts_at_weight_in_psi() {
+        val kit = k("px-carbon")
+        val s = baseline(kit, 180, "balanced", "mullet", null)
+        assertEquals(180, s.shockPsi)            // FOX: weight in lb as psi
+        assertEquals(6, s.v(kit, "shock_lsr"))   // FLOAT X rebound at 180-200 psi
+    }
+
+    @Test
+    fun pr_carbon_rhythm_rebound_has_no_made_up_start() {
+        val kit = k("pr-carbon")
+        val s = baseline(kit, 180, "balanced", "mullet", null)
+        assertEquals(Setup.UNSET, s.v(kit, "shock_lsr"))
+        assertEquals("—", s.shown(kit.adj("shock_lsr")!!))
+        assertEquals(7, s.v(kit, "fork_lsr"))    // FOX AWL HD rebound, 180-190 lb
+        // Diagnose leaves an unknown dial alone
+        val out = SYMPTOMS.first { it.id == "bucking" }.apply(kit, s)
+        assertEquals(Setup.UNSET, out.v(kit, "shock_lsr"))
+    }
+
+    @Test
+    fun symptoms_only_show_for_dials_the_bike_has() {
+        val ids = SYMPTOMS.filter { it.fits(k("pl-carbon")) }.map { it.id }
+        assertEquals(listOf("bucking", "packing_down"), ids)
+    }
+
+    @Test
+    fun fork_lever_saves_and_loads() {
+        val kit = k("pl-carbon")
+        val s = defaultSetup(kit).withLever(true, "FIRM")
+        val back = parseSetup(s.toJson(kit), kit)
+        assertEquals("FIRM", back.forkLever)
+        assertEquals("pl-carbon", back.bike)
+    }
+}

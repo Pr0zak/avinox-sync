@@ -39,6 +39,6 @@ class AskAiTest {
         assertTrue(p.contains("- fork_lsc: 0-16 clicks."))
         assertTrue(p.contains("- shock_psi: air pressure, 100-320 psi, set in 5 psi steps."))
         assertTrue(p.contains("- shock_lsr: 0-14 clicks."))
-        assertTrue(p.contains("climb switch (OPEN/FIRM) is a riding switch"))
+        assertTrue(p.contains("shock's climb switch (OPEN/FIRM) is set while riding"))
     }
 }

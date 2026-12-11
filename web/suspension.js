@@ -193,7 +193,8 @@ const suspIds = (side) => Object.keys(SUSP_ADJ).filter((id) => SUSP_ADJ[id].side
 const suspOf = (id) => SUSP_ADJ[id].max != null ? `/${SUSP_ADJ[id].max}` : "";
 const suspClamp = (id, v) => Math.max(0, Math.min(SUSP_ADJ[id].max ?? 99, v));
 /* "5/10/4/6": one part's dials in catalog order. */
-const suspDials = (o, side) => suspIds(side).map((id) => o[side][SUSP_ADJ[id].key]).join("/");
+const suspShow = (v) => v == null || v < 0 ? "—" : String(v);
+const suspDials = (o, side) => suspIds(side).map((id) => suspShow(o[side][SUSP_ADJ[id].key])).join("/");
 
 function suspChartRow(part, w) {
   const c = part.chart || [];
@@ -206,20 +207,26 @@ function suspChartRow(part, w) {
 function calculateSuspBaseline(weight, style, wheel, current) {
   const out = {};
   for (const side of ["fork", "shock"]) {
-    const part = suspPart(side), row = suspChartRow(part, weight), d = part.default || {};
-    const o = { psi: row?.psi ?? d.psi ?? current?.[side]?.psi ?? SUSP_SAG[side].lo };
+    const part = suspPart(side), row = suspChartRow(part, weight), d = part.default || {}, table = SUSP_KIT.bike.shock_psi_kg || [];
+    let psi;
+    if (side === "shock" && table.length) {
+      const kg = weight / 2.20462;
+      psi = table.reduce((b, r) => Math.abs(r[0] - kg) < Math.abs(b[0] - kg) ? r : b)[1];
+    } else psi = row?.psi ?? (part.psi_rule === "weight" ? weight : null) ?? d.psi ?? current?.[side]?.psi ?? SUSP_SAG[side].lo;
+    const byPsi = (part.rebound_by_psi || []).find((r) => psi >= r.lo && psi < r.hi);
+    const o = { psi };
     for (const id of suspIds(side)) {
       const a = SUSP_ADJ[id];
-      o[a.key] = row?.[a.key] ?? a.start ?? d[a.key] ?? current?.[side]?.[a.key] ?? 0;
+      o[a.key] = row?.[a.key] ?? byPsi?.[a.key] ?? a.start ?? d[a.key] ?? current?.[side]?.[a.key] ?? -1;
     }
     out[side] = o;
   }
-  const bump = (side, key, n) => { const id = `${side}_${key}`; if (SUSP_ADJ[id]) out[side][key] = suspClamp(id, out[side][key] + n); };
-  if (wheel === "mullet") out.shock.psi += 5;
+  const bump = (side, key, n) => { const id = `${side}_${key}`; if (SUSP_ADJ[id] && out[side][key] >= 0) out[side][key] = suspClamp(id, out[side][key] + n); };
+  if (wheel === "mullet" && SUSP_KIT.bike.wheels[0] !== "mullet") out.shock.psi += 5;
   if (style === "plush") { out.fork.psi -= 4; out.shock.psi -= 8; bump("fork", "lsc", 2); bump("fork", "hsc", 1); bump("shock", "lsc", 2); }
   else if (style === "enduro") { out.fork.psi += 4; out.shock.psi += 8; bump("fork", "lsc", -2); bump("fork", "hsc", -1); bump("shock", "lsc", -2); }
   else if (style === "park") { out.fork.psi += 7; out.shock.psi += 15; bump("fork", "lsc", -3); bump("fork", "hsc", -2); bump("fork", "hsr", -1); bump("shock", "lsr", -1); }
-  if (suspPart("shock").lever) out.shock.lever = suspPart("shock").lever.positions[0];
+  for (const side of ["fork", "shock"]) if (suspPart(side).lever) out[side].lever = suspPart(side).lever.positions[0];
   return out;
 }
 
@@ -244,12 +251,12 @@ const SUSP_SYMPTOM_DEFS = [
   { name: "Front wanders or lifts on steep climbs (120 Nm boost)", summary: "Motor torque squats the rear suspension.", steps: [["shock", "lsc", -2]],
     text: (t) => `Turn ${t[0]} to hold the seat angle without losing grip.` },
 ];
-function suspSymptoms() {
-  return SUSP_SYMPTOM_DEFS.filter((d) => d.steps.every(([side, key]) => SUSP_ADJ[`${side}_${key}`])).map((d) => ({
+function suspSymptoms(s) {
+  return SUSP_SYMPTOM_DEFS.filter((d) => d.steps.every(([side, key]) => SUSP_ADJ[`${side}_${key}`] && (!s || s[side][key] >= 0))).map((d) => ({
     name: d.name, summary: d.summary,
     remedy: d.text(d.steps.map(suspTurn)),
     action: d.steps.map(([side, key, n]) => { const a = SUSP_ADJ[`${side}_${key}`], k = Math.abs(n); return `${side === "fork" ? "Fork" : "Shock"} ${a.short} ${k} ${k === 1 ? "click" : "clicks"} ${n < 0 ? a.in : a.out}`; }).join(", "),
-    apply: (s) => { for (const [side, key, n] of d.steps) s[side][key] = suspClamp(`${side}_${key}`, s[side][key] + n); },
+    apply: (s) => { for (const [side, key, n] of d.steps) if (s[side][key] >= 0) s[side][key] = suspClamp(`${side}_${key}`, s[side][key] + n); },
   }));
 }
 
@@ -322,9 +329,10 @@ let suspSyncNote = "";
 
 /* A new setup for the kit: the parts' catalog defaults, or the baseline for 180 lb where they give none. */
 function suspDefault() {
-  const base = calculateSuspBaseline(180, "balanced", "29", null);
+  const wheel = SUSP_KIT.bike.wheels[0];
+  const base = calculateSuspBaseline(180, "balanced", wheel, null);
   for (const side of ["fork", "shock"]) Object.assign(base[side], suspPart(side).default || {});
-  return { bike: SUSP_KIT.bike.id, weight_lbs: 180, style: "balanced", wheel: "29", fork: base.fork, shock: base.shock, active_profile: "custom", profiles: [] };
+  return { bike: SUSP_KIT.bike.id, weight_lbs: 180, style: "balanced", wheel, fork: base.fork, shock: base.shock, active_profile: "custom", profiles: [] };
 }
 
 /* Fills in what a saved setup (or profile) lacks for the kit, so every dial has a number. */
@@ -334,8 +342,11 @@ function suspFill(o, d) {
     if (typeof o[side].psi !== "number") o[side].psi = d[side].psi;
     for (const id of suspIds(side)) { const k = SUSP_ADJ[id].key; if (typeof o[side][k] !== "number") o[side][k] = d[side][k]; }
   }
-  const lever = suspPart("shock").lever;
-  if (lever && !lever.positions.includes(o.shock.lever)) o.shock.lever = lever.positions[0];
+  for (const side of ["fork", "shock"]) {
+    const lever = suspPart(side).lever;
+    if (lever && !lever.positions.includes(o[side].lever)) o[side].lever = lever.positions[0];
+  }
+  if (!SUSP_KIT.bike.wheels.includes(o.wheel)) o.wheel = SUSP_KIT.bike.wheels[0];
 }
 
 async function loadSuspensionData() {
@@ -513,9 +524,9 @@ function openDialEditor(id) {
         dialWrap,
         el("p", { class: "note susp-center", text: a.what }),
         el("div", { class: "susp-steps" },
-          el("button", { type: "button", class: "susp-step", onclick: () => set(v - 1) }, el("b", { text: "↻ 1 click in" }), el("small", { text: a.in })),
-          el("div", { class: "susp-count" }, el("b", { text: String(v) }), el("small", { text: a.max != null ? `of ${a.max} out` : "clicks out" })),
-          el("button", { type: "button", class: "susp-step", onclick: () => set(v + 1) }, el("b", { text: "1 click out ↺" }), el("small", { text: a.out }))),
+          el("button", { type: "button", class: "susp-step", onclick: () => set(v < 0 ? 0 : v - 1) }, el("b", { text: "↻ 1 click in" }), el("small", { text: a.in })),
+          el("div", { class: "susp-count" }, el("b", { text: suspShow(v) }), el("small", { text: v < 0 ? "not set" : a.max != null ? `of ${a.max} out` : "clicks out" })),
+          el("button", { type: "button", class: "susp-step", onclick: () => set(v < 0 ? 0 : v + 1) }, el("b", { text: "1 click out ↺" }), el("small", { text: a.out }))),
         hint,
         el("div", { class: "susp-actions" },
           el("button", { type: "button", class: "susp-btn ghost", disabled: pv == null || pv === v, text: pv != null ? `Reset to ${pv}` : "Reset", onclick: () => set(pv) }),
@@ -562,7 +573,7 @@ function openProfiles() {
         return el("div", { class: `susp-prof ${on ? "on" : ""}` },
           el("button", { type: "button", class: "susp-prof-main", onclick: () => {
             if (changes.length && !on && !confirm(`${changes.length} unsaved ${changes.length === 1 ? "change" : "changes"} to "${active.name}" will be lost. Load "${p.name}"?`)) return;
-            Object.assign(suspState, { weight_lbs: p.weight_lbs, style: p.style, wheel: p.wheel, fork: { ...p.fork }, shock: { ...p.shock, lever: suspState.shock.lever }, active_profile: p.name });
+            Object.assign(suspState, { weight_lbs: p.weight_lbs, style: p.style, wheel: p.wheel, fork: { ...p.fork, lever: suspState.fork.lever }, shock: { ...p.shock, lever: suspState.shock.lever }, active_profile: p.name });
             saveSuspensionData(); close();
           } },
             el("b", {}, p.name, on ? icon("check", "in use") : null),
@@ -615,8 +626,8 @@ function openProfiles() {
         }
         tbody.replaceChildren(...rows.map(([l, a, b, psi, id]) => {
           const d = b - a;
-          const w = d === 0 ? "same" : psi ? `${d > 0 ? "+" : ""}${d} psi` : d > 0 ? `${d} ${SUSP_ADJ[id].out}` : `${-d} ${SUSP_ADJ[id].in}`;
-          return el("tr", {}, el("td", { text: l }), el("td", { class: "mono", text: String(a) }), el("td", { class: "mono", text: String(b) }),
+          const w = d === 0 ? "same" : a < 0 || b < 0 ? "—" : psi ? `${d > 0 ? "+" : ""}${d} psi` : d > 0 ? `${d} ${SUSP_ADJ[id].out}` : `${-d} ${SUSP_ADJ[id].in}`;
+          return el("tr", {}, el("td", { text: l }), el("td", { class: "mono", text: suspShow(a) }), el("td", { class: "mono", text: suspShow(b) }),
             el("td", { class: d ? "susp-amber" : "note", text: w }));
         }));
       };
@@ -648,7 +659,7 @@ function renderSuspensionBody() {
     return `${SUSP_ADJ[c[0]].short} ${d > 0 ? "+" : ""}${d}`;
   };
   const vals = (items) => el("div", { class: "susp-vals" }, ...items.map(([n, v, u, ch]) =>
-    el("span", {}, el("span", { class: "note", text: n + " " }), el("b", { class: ch ? "susp-amber" : "", text: String(v) }), el("span", { class: "note", text: u }))));
+    el("span", {}, el("span", { class: "note", text: n + " " }), el("b", { class: ch ? "susp-amber" : "", text: typeof v === "number" ? suspShow(v) : String(v) }), el("span", { class: "note", text: u }))));
   const tile = (label, badge, onclick, ...kids) => el(onclick ? "button" : "div", { type: onclick ? "button" : null, class: "susp-tile", onclick },
     el("span", { class: "susp-tile-label", text: label }), badge ? el("span", { class: "susp-badge", text: badge }) : null, ...kids);
   const svgNode = (html) => { const d = el("div", { class: "susp-dialwrap" }); d.innerHTML = html; return d; };
@@ -672,13 +683,13 @@ function renderSuspensionBody() {
           ...[["balanced", "Balanced"], ["plush", "Plush"], ["enduro", "Enduro"], ["park", "Bike park"]].map(([k, t]) => el("option", { value: k, text: t, selected: s.style === k })))),
       el("label", {}, el("span", { class: "note", text: "Rear wheel" }),
         el("select", { class: "susp-select", onchange: (e) => { s.wheel = e.target.value; saveSuspensionData(); renderSuspensionBody(); } },
-          ...SUSP_KIT.bike.wheels.map((w, i) => el("option", { value: w, text: w === "mullet" ? "27.5\" mullet" : i === 0 ? `${w}" (stock)` : `${w}"`, selected: s.wheel === w }))))),
+          ...SUSP_KIT.bike.wheels.map((w, i) => el("option", { value: w, text: (w === "mullet" ? "27.5\" mullet" : `${w}"`) + (i === 0 ? " (stock)" : ""), selected: s.wheel === w }))))),
     el("div", { class: "susp-row" },
       el("span", { class: "note sp", text: `Suggested start: fork ${base.fork.psi} psi, ${suspDials(base, "fork")} · shock ${base.shock.psi} psi, ${suspDials(base, "shock")}.` }),
       el("button", { type: "button", class: "susp-btn ghost", text: "Set dials to suggested start", onclick: () => suspUndoable("Dials set to the suggested start", () => {
-        s.fork = { ...base.fork }; s.shock = { ...base.shock, lever: s.shock.lever };
+        s.fork = { ...base.fork, lever: s.fork.lever }; s.shock = { ...base.shock, lever: s.shock.lever };
       }) })),
-    s.wheel === "mullet" ? el("p", { class: "susp-amber", text: "Also set the wheel size in Avinox Ride." }) : null,
+    s.wheel !== SUSP_KIT.bike.wheels[0] ? el("p", { class: "susp-amber", text: "Also set the wheel size in Avinox Ride." }) : null,
   );
 
   const isCh = (id) => changedAdj(id).length > 0;
@@ -700,19 +711,22 @@ function renderSuspensionBody() {
     const part = suspPart(side), g = SUSP_SAG[side], sagMm = g.stroke * g.target / 100;
     const spec = [part.name, side === "fork" ? (part.travel_mm ? `${part.travel_mm} mm` : null) : SUSP_KIT.bike.shock_size, `sag ${g.target}% (${(sagMm / 25.4).toFixed(2)}")`].filter(Boolean).join(", ");
     const kids = [el("div", { class: "susp-row" }, el("h2", { text: side === "fork" ? "Fork" : "Shock" }), el("span", { class: "note", text: spec }))];
-    for (const row of suspLayout(side)) {
+    const layout = suspLayout(side), hasLeverTile = layout.some((r) => r.tiles.some((t) => t.type === "lever"));
+    for (const row of layout) {
       if (row.note) kids.push(view(row.note));
       kids.push(el("div", { class: "susp-tiles" }, ...row.tiles.map((t) => {
         if (t.type === "air") {
+          const lv = hasLeverTile ? [] : (lever(side) || []);
           if (side === "fork") return tile(t.label || "Air", airBadge(side), () => openAirEditor(side),
-            svgNode(SuspDial.airCap(130)), vals([["Air", s[side].psi, " psi", !!airBadge(side)]]), ...(lever(side) || []));
+            svgNode(SuspDial.airCap(130)), vals([["Air", s[side].psi, " psi", !!airBadge(side)]]), ...lv);
           return el("div", { class: "susp-tile" },
             el("span", { class: "susp-tile-label", text: t.label || "Air" }),
             airBadge(side) ? el("span", { class: "susp-badge", text: airBadge(side) }) : null,
             el("button", { type: "button", class: "susp-airbig", onclick: () => openAirEditor(side) },
               el("b", { class: airBadge(side) ? "susp-amber" : "", text: String(s[side].psi) }), el("span", { class: "note", text: " psi" })),
-            ...(lever(side) || []));
+            ...lv);
         }
+        if (t.type === "lever") return el("div", { class: "susp-tile" }, el("span", { class: "susp-tile-label", text: t.label || "Lever" }), ...(lever(side) || []));
         if (t.type === "pair") {
           const one = `${side}_${t.of[0]}`, two = SUSP_ADJ[one].partner;
           const o = SUSP_ADJ[one].part === "outer ring" ? one : two, i = o === one ? two : one, O = SUSP_ADJ[o], I = SUSP_ADJ[i];
@@ -736,7 +750,7 @@ function renderSuspensionBody() {
   const fork = partCard("fork"), shock = partCard("shock");
 
   // Diagnose
-  const symptoms = suspSymptoms();
+  const symptoms = suspSymptoms(s);
   const remedy = el("div", { class: "susp-remedy", hidden: true });
   const diag = el("section", { class: "card" },
     el("div", { class: "susp-row" }, el("h2", { text: "Symptoms" }), el("span", { class: "note", text: "Pick a symptom to apply a change to the dials." })),
@@ -824,7 +838,8 @@ function renderSuspensionBody() {
     suspKeyRow(ai));
 
   suspRoot.replaceChildren(
-    el("div", { class: "susp-head" }, el("div", {}, el("p", { class: "note", style: "margin:0", text: `${SUSP_KIT.fork.short} fork, ${SUSP_KIT.shock.short} shock. Clicks are counted out from fully closed.` })), pill),
+    el("div", { class: "susp-head" }, el("div", {}, el("p", { class: "note", style: "margin:0", text: `${SUSP_KIT.bike.name}: ${SUSP_KIT.fork.short} fork, ${SUSP_KIT.shock.short} shock. Clicks are counted out from fully closed. The bike is picked in the app.` }),
+      SUSP_KIT.bike.missing ? el("p", { class: "note", style: "margin:4px 0 0", text: `Not published: ${SUSP_KIT.bike.missing}` }) : null), pill),
     el("div", { class: "susp-grid" }, el("div", { class: "susp-col" }, fork, sag), el("div", { class: "susp-col" }, shock, rider, diag, aiCard)),
     el("p", { id: "susp-sync", class: `note susp-center ${suspSyncNote ? "warn" : ""}`, text: suspSyncNote || "Saved on the phone on each change" }),
   );

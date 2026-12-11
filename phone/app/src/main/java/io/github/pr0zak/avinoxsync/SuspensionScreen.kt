@@ -127,7 +127,7 @@ private fun defaultProfiles(kit: Kit): List<Profile> {
 }
 
 /** "5/10/4/6" for one part's dials, in catalog order. */
-private fun Setup.dialsText(kit: Kit, fork: Boolean): String = kit.adjs.filter { it.fork == fork }.joinToString("/") { "${get(it)}" }
+private fun Setup.dialsText(kit: Kit, fork: Boolean): String = kit.adjs.filter { it.fork == fork }.joinToString("/") { shown(it) }
 
 /** "HSC/LSC/HSR/LSR" for one part. */
 private fun dialNames(kit: Kit, fork: Boolean): String = kit.adjs.filter { it.fork == fork }.joinToString("/") { it.a.short }
@@ -296,6 +296,7 @@ private sealed interface SheetKind {
     data object Diagnose : SheetKind
     data class Sag(val fork: Boolean) : SheetKind
     data object Ask : SheetKind
+    data object Bike : SheetKind
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -311,6 +312,8 @@ fun SuspensionScreen(onBack: () -> Unit) {
     var setup by remember { mutableStateOf(defaultSetup(kit)) }
     var profiles by remember { mutableStateOf(defaultProfiles(kit)) }
     var activeName by remember { mutableStateOf(profiles.first().name) }
+    // The setups of the other bikes picked on this phone, by bike id, kept as saved.
+    var otherBikes by remember { mutableStateOf(JSONObject()) }
     var loaded by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<SheetKind?>(null) }
     var showCompare by remember { mutableStateOf(false) }
@@ -332,6 +335,7 @@ fun SuspensionScreen(onBack: () -> Unit) {
     val changes = active?.let { setup.changesFrom(kit, it.setup) } ?: emptyList()
 
     fun applyJson(obj: JSONObject) {
+        otherBikes = obj.optJSONObject("other_bikes") ?: JSONObject()
         kit = catalog.kit(obj.optString("bike").ifBlank { null })
         setup = parseSetup(obj, kit)
         sag = parseSag(obj.optJSONObject("sag"))
@@ -357,11 +361,33 @@ fun SuspensionScreen(onBack: () -> Unit) {
         loaded = true
     }
 
-    fun payload(): String = setup.toJson(kit).apply {
+    /** This bike's setup, sag and profiles, as saved. */
+    fun bikeJson(): JSONObject = setup.toJson(kit).apply {
         put("active_profile", if (active != null) activeName else NO_PROFILE)
         put("sag", sag.toJson())
         put("profiles", JSONArray().apply { profiles.forEach { p -> put(p.setup.toJson(kit).put("name", p.name)) } })
-    }.toString()
+    }
+
+    fun payload(): String = bikeJson().apply { if (otherBikes.length() > 0) put("other_bikes", otherBikes) }.toString()
+
+    /** Switches to [id]: this bike's setup is kept, and the other bike's comes back as it was, or starts from its defaults. */
+    fun pickBike(id: String) {
+        if (id == kit.bike.id) return
+        val keep = JSONObject(otherBikes.toString()).put(kit.bike.id, bikeJson())
+        val saved = keep.optJSONObject(id)
+        keep.remove(id)
+        if (saved != null) {
+            applyJson(saved.put("other_bikes", keep))
+        } else {
+            val k = catalog.kit(id)
+            kit = k
+            profiles = defaultProfiles(k)
+            setup = baseline(k, setup.weightLbs, setup.style, k.bike.wheels.first(), defaultSetup(k))
+            activeName = NO_PROFILE
+            sag = emptyMap()
+            otherBikes = keep
+        }
+    }
 
     // Autosave on the phone shortly after the last change.
     LaunchedEffect(setup, profiles, activeName, sag) {
@@ -381,7 +407,7 @@ fun SuspensionScreen(onBack: () -> Unit) {
     }
 
     fun loadProfile(p: Profile) {
-        setup = p.setup.copy(lever = setup.lever)
+        setup = p.setup.copy(lever = setup.lever, forkLever = setup.forkLever)
         activeName = p.name
         sheet = null
     }
@@ -401,13 +427,15 @@ fun SuspensionScreen(onBack: () -> Unit) {
             Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            BikeRow(kit) { sheet = SheetKind.Bike }
+
             // Match status: which profile, and how far the knobs are from it.
             MatchBanner(active?.name, changes) { sheet = SheetKind.Profiles }
 
             for (fork in listOf(true, false)) {
                 PartPanel(kit, fork, setup, active,
                     onDial = { sheet = SheetKind.Dial(it) }, onAir = { sheet = SheetKind.Air(fork) },
-                    onLever = { setup = setup.copy(lever = it) })
+                    onLever = { setup = setup.withLever(fork, it) })
             }
 
             // Sag
@@ -450,7 +478,7 @@ fun SuspensionScreen(onBack: () -> Unit) {
                     Text("Rider and bike", style = AvxType.num(19, FontWeight.Bold), color = c.ink, modifier = Modifier.weight(1f))
                     Num("${setup.weightLbs}", 20, unit = "lb")
                 }
-                Text("${styleName(setup.style)} · ${if (setup.wheel == "mullet") "27.5\" mullet" else "29\" (stock)"}", fontSize = 13.sp, color = c.ink2)
+                Text("${styleName(setup.style)} · ${if (setup.wheel == "mullet") "27.5\" mullet" else "${setup.wheel}\""}${if (setup.wheel == kit.bike.wheels.first()) " (stock)" else ""}", fontSize = 13.sp, color = c.ink2)
                 Spacer(Modifier.height(8.dp))
                 Lbl("Suggested start")
                 Text(
@@ -513,6 +541,7 @@ fun SuspensionScreen(onBack: () -> Unit) {
                         onChange = { a, v -> setup = setup.with(a, v) }, onDone = { sheet = null })
                     is SheetKind.Air -> AirSheet(kit, current.fork, setup, active, onChange = { setup = it }, onDone = { sheet = null })
                     SheetKind.Rider -> RiderSheet(kit, setup, onChange = { setup = it }, onDone = { sheet = null })
+                    SheetKind.Bike -> BikeSheet(catalog, kit.bike.id) { pickBike(it); sheet = null }
                     SheetKind.Profiles -> ProfileSheet(
                         kit, profiles, activeName, changes,
                         onLoad = { p -> if (changes.isNotEmpty() && p.name != activeName) confirmLoad = p else loadProfile(p) },
@@ -570,7 +599,7 @@ fun SuspensionScreen(onBack: () -> Unit) {
                         },
                         onClear = { aiAnswer = null; aiError = null },
                     )
-                    SheetKind.Diagnose -> DiagnoseSheet(kit) { s ->
+                    SheetKind.Diagnose -> DiagnoseSheet(kit, setup) { s ->
                         val before = setup
                         setup = s.apply(kit, setup)
                         sheet = null
@@ -705,9 +734,11 @@ private fun PartPanel(kit: Kit, fork: Boolean, setup: Setup, active: Profile?, o
         "sag ${part.sag.targetPct}% (${"%.2f".format(sagMm / 25.4)}\")",
     ).joinToString(" · ")
     val ap = active?.setup
+    val layout = layoutOf(kit, fork)
+    val hasLeverTile = layout.any { r -> r.tiles.any { it.type == "lever" } }
     Panel {
         PartHead(if (fork) "Fork" else "Shock", spec)
-        layoutOf(kit, fork).forEachIndexed { i, row ->
+        layout.forEachIndexed { i, row ->
             if (row.note != null) ViewNote(row.note) else if (i == 0) Spacer(Modifier.height(8.dp)) else Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.tiles.forEach { t ->
@@ -721,9 +752,9 @@ private fun PartPanel(kit: Kit, fork: Boolean, setup: Setup, active: Profile?, o
                                     Num("${setup.psi(false)}", 36, unit = "psi", color = if (ap != null && setup.psi(false) != ap.psi(false)) c.warn else c.ink)
                                 }
                             }
-                            part.lever?.let { l ->
+                            if (!hasLeverTile) part.lever?.let { l ->
                                 Lbl(l.label, Modifier.padding(bottom = 4.dp))
-                                LeverSwitch(l.positions, setup.lever ?: l.positions.first(), onLever)
+                                LeverSwitch(l.positions, setup.lever(fork) ?: l.positions.first(), onLever)
                             }
                         }
                         "pair" -> {
@@ -736,8 +767,16 @@ private fun PartPanel(kit: Kit, fork: Boolean, setup: Setup, active: Profile?, o
                                     ConcentricDial(setup.get(outer), outer.max!!, setup.get(inner), inner.max!!, outer.hue, Modifier.size(104.dp), innerHue = inner.hue, numbers = false,
                                         outerProfile = ap?.get(outer), innerProfile = ap?.get(inner))
                                 }
-                                ValueLine(listOf(Triple(outer.a.short, "${setup.get(outer)}", outer.ofMax()), Triple(inner.a.short, "${setup.get(inner)}", inner.ofMax())),
+                                ValueLine(listOf(Triple(outer.a.short, setup.shown(outer), outer.ofMax()), Triple(inner.a.short, setup.shown(inner), inner.ofMax())),
                                     changed = changedNames(setup, ap, outer, inner))
+                            }
+                        }
+                        "lever" -> DialTile(Modifier.weight(1f), t.label.ifBlank { part.lever?.label ?: "Lever" }, badge = null, onClick = null) {
+                            part.lever?.let { l ->
+                                Spacer(Modifier.height(8.dp))
+                                Lbl(l.label, Modifier.padding(bottom = 4.dp))
+                                LeverSwitch(l.positions, setup.lever(fork) ?: l.positions.first(), onLever)
+                                Spacer(Modifier.height(8.dp))
                             }
                         }
                         "dials" -> {
@@ -751,7 +790,7 @@ private fun PartPanel(kit: Kit, fork: Boolean, setup: Setup, active: Profile?, o
                                         ) {
                                             val max = a.max
                                             if (max != null) AdjusterDial(setup.get(a), max, a.hue, Modifier.size(70.dp), profile = ap?.get(a), numbers = false)
-                                            ValueLine(listOf(Triple(a.a.short, "${setup.get(a)}", a.ofMax())), changed = changedNames(setup, ap, a))
+                                            ValueLine(listOf(Triple(a.a.short, setup.shown(a), a.ofMax())), changed = changedNames(setup, ap, a))
                                         }
                                     }
                                 }
@@ -767,6 +806,55 @@ private fun PartPanel(kit: Kit, fork: Boolean, setup: Setup, active: Profile?, o
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** The bike the setup is for, with a way to pick another. */
+@Composable
+private fun BikeRow(kit: Kit, onClick: () -> Unit) {
+    val c = Avx.c
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.panel).border(1.dp, c.line, RoundedCornerShape(14.dp))
+            .clickable(onClickLabel = "Pick the bike", role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Lbl("Bike")
+                Text(kit.bike.name, fontWeight = FontWeight.SemiBold, color = c.ink)
+            }
+            Text("Change", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.accent)
+        }
+        kit.bike.missing?.let { Text("Not published: $it", fontSize = 12.sp, color = c.ink2, modifier = Modifier.padding(top = 4.dp)) }
+    }
+}
+
+@Composable
+private fun BikeSheet(catalog: Catalog, current: String, onPick: (String) -> Unit) {
+    val c = Avx.c
+    SheetTitle("Your bike")
+    Text("Each bike keeps its own dials and profiles on this phone.", fontSize = 12.5.sp, color = c.ink2)
+    Spacer(Modifier.height(10.dp))
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        catalog.bikes.forEach { b ->
+            val on = b.id == current
+            val fork = catalog.fork(b.fork)!!
+            val shock = catalog.shock(b.shock)!!
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(if (on) c.accentSoft else c.panel2)
+                    .border(1.dp, if (on) c.accent.copy(alpha = 0.5f) else c.line, RoundedCornerShape(12.dp))
+                    .selectable(selected = on, role = Role.RadioButton) { onPick(b.id) }.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(b.name, fontWeight = FontWeight.SemiBold, color = if (on) c.accent else c.ink)
+                    Text("${fork.short} · ${shock.short}${b.shockSize?.let { " $it" } ?: ""}", fontSize = 12.sp, color = c.ink2)
+                    Text(if (b.status == "full") "Every setting published" else "Some settings not published", fontSize = 11.5.sp,
+                        color = if (b.status == "full") c.mute else c.warn)
+                }
+                if (on) Icon(Icons.Filled.CheckCircle, null, tint = c.accent, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -939,12 +1027,12 @@ private fun DialSheet(kit: Kit, adj: Adj, setup: Setup, active: Profile?, onSwit
     Text(adj.a.what, fontSize = 12.5.sp, color = Avx.c.ink2, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     Spacer(Modifier.height(10.dp))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        StepButton("↻ 1 click in", adj.a.inWord, Modifier.weight(1f)) { onChange(adj, v - 1) }
+        StepButton("↻ 1 click in", adj.a.inWord, Modifier.weight(1f)) { onChange(adj, if (v < 0) 0 else v - 1) }
         Column(Modifier.width(84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("$v", style = AvxType.num(48, FontWeight.Bold), color = Avx.c.ink)
-            Lbl(if (max != null) "of $max out" else "clicks out")
+            Text(setup.shown(adj), style = AvxType.num(48, FontWeight.Bold), color = Avx.c.ink)
+            Lbl(if (v < 0) "not set" else if (max != null) "of $max out" else "clicks out")
         }
-        StepButton("1 click out ↺", adj.a.outWord, Modifier.weight(1f)) { onChange(adj, v + 1) }
+        StepButton("1 click out ↺", adj.a.outWord, Modifier.weight(1f)) { onChange(adj, if (v < 0) 0 else v + 1) }
     }
     Spacer(Modifier.height(12.dp))
     if (active == null || pv == null) {
@@ -1020,20 +1108,20 @@ private fun RiderSheet(kit: Kit, setup: Setup, onChange: (Setup) -> Unit, onDone
     Spacer(Modifier.height(10.dp))
     Lbl("Rear wheel")
     Spacer(Modifier.height(6.dp))
-    Segmented(kit.bike.wheels.map { it to (if (it == "mullet") "27.5\" mullet" else if (it == kit.bike.wheels.first()) "$it\" (stock)" else "$it\"") }, setup.wheel) { onChange(setup.copy(wheel = it)) }
-    if (setup.wheel == "mullet") {
+    Segmented(kit.bike.wheels.mapIndexed { i, w -> w to ((if (w == "mullet") "27.5\" mullet" else "$w\"") + if (i == 0) " (stock)" else "") }, setup.wheel) { onChange(setup.copy(wheel = it)) }
+    if (setup.wheel != kit.bike.wheels.first()) {
         Text("Also set the wheel size in Avinox Ride.", fontSize = 12.5.sp, color = Avx.c.warn, modifier = Modifier.padding(top = 6.dp))
     }
     Spacer(Modifier.height(14.dp))
     Lbl("Suggested start")
     Text(
         listOf(true, false).joinToString("\n") { f ->
-            "${if (f) "Fork" else "Shock"} ${base.psi(f)} psi · " + kit.adjs.filter { it.fork == f }.joinToString(" · ") { "${it.a.short} ${base.get(it)}" }
+            "${if (f) "Fork" else "Shock"} ${base.psi(f)} psi · " + kit.adjs.filter { it.fork == f }.joinToString(" · ") { "${it.a.short} ${base.shown(it)}" }
         },
         style = AvxType.mono, color = Avx.c.ink2, modifier = Modifier.padding(top = 2.dp),
     )
     Spacer(Modifier.height(12.dp))
-    SheetButtons("Set dials to this", true, { onChange(base.copy(lever = setup.lever)); onDone() }, "Done", onDone)
+    SheetButtons("Set dials to this", true, { onChange(base.copy(lever = setup.lever, forkLever = setup.forkLever)); onDone() }, "Done", onDone)
 }
 
 @Composable
@@ -1109,12 +1197,14 @@ private fun ProfileSheet(
 }
 
 @Composable
-private fun DiagnoseSheet(kit: Kit, onApply: (Symptom) -> Unit) {
+private fun DiagnoseSheet(kit: Kit, setup: Setup, onApply: (Symptom) -> Unit) {
     var picked by remember { mutableStateOf<Symptom?>(null) }
     SheetTitle("What does it feel like?")
     Spacer(Modifier.height(10.dp))
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SYMPTOMS.filter { it.fits(kit) }.forEach { s ->
+        val fitting = SYMPTOMS.filter { it.fits(kit, setup) }
+        if (fitting.isEmpty()) Text("No symptom here applies to this bike's dials.", fontSize = 13.sp, color = Avx.c.ink2)
+        fitting.forEach { s ->
             val on = picked?.id == s.id
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
@@ -1170,13 +1260,14 @@ private fun CompareDialog(kit: Kit, current: Setup, profiles: List<Profile>, onD
                     val d = vb - va
                     val word = when {
                         d == 0 -> "same"
+                        va < 0 || vb < 0 -> "—"
                         psi -> if (d > 0) "+$d psi" else "$d psi"
                         else -> if (label in rebound) { if (d > 0) "$d faster" else "${-d} slower" } else if (d > 0) "$d softer" else "${-d} firmer"
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(label, Modifier.weight(1.2f), style = MaterialTheme.typography.bodySmall)
-                        Text("$va", Modifier.weight(0.6f), style = AvxType.num(15))
-                        Text("$vb", Modifier.weight(0.6f), style = AvxType.num(15))
+                        Text(if (va < 0) "—" else "$va", Modifier.weight(0.6f), style = AvxType.num(15))
+                        Text(if (vb < 0) "—" else "$vb", Modifier.weight(0.6f), style = AvxType.num(15))
                         Text(word, Modifier.weight(1f), textAlign = TextAlign.End, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                             color = if (d == 0) Avx.c.mute else Avx.c.warn)
                     }

@@ -52,9 +52,14 @@ data class Bike(
     val shock: String,
     val rearTravelMm: Int?,
     val shockSize: String?,
+    /** Rear wheel setups; the first is how the bike is sold. */
     val wheels: List<String>,
     /** "full": every setting sourced; "partial": some are not published. */
     val status: String,
+    /** What is not published, for a partial build. */
+    val missing: String?,
+    /** Amflow's starting shock pressure by total weight: (kg, psi); the nearest row is used. Empty when Amflow gives none. */
+    val shockPsiKg: List<Pair<Int, Int>>,
 ) {
     companion object {
         fun parse(o: JSONObject) = Bike(
@@ -66,6 +71,8 @@ data class Bike(
             shockSize = o.optString("shock_size").ifBlank { null },
             wheels = o.optJSONArray("wheels")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: listOf("29"),
             status = o.optString("status", "partial"),
+            missing = o.optString("missing").ifBlank { null },
+            shockPsiKg = o.optJSONArray("shock_psi_kg")?.let { a -> (0 until a.length()).map { a.getJSONArray(it).let { r -> r.getInt(0) to r.getInt(1) } } } ?: emptyList(),
         )
     }
 }
@@ -108,6 +115,9 @@ data class Tile(val type: String, val of: List<String>, val label: String)
 /** A row of tiles, with an optional note on where to look. */
 data class LayoutRow(val note: String?, val tiles: List<Tile>)
 
+/** FOX's starting clicks for an air pressure from [lo] (inclusive) to [hi] psi. */
+data class PsiRow(val lo: Int, val hi: Int, val clicks: Map<String, Int>)
+
 /** One row of a pressure chart: rider weight from [min] (inclusive) to [max] lb, and the values to start from. */
 data class ChartRow(val min: Int, val max: Int, val psi: Int, val clicks: Map<String, Int>)
 
@@ -130,7 +140,14 @@ data class Part(
     val layout: List<LayoutRow>,
     /** Extra advice by symptom id, e.g. "bottoming". */
     val tips: Map<String, String>,
+    /** Starting clicks by air pressure (FOX's shock tables). */
+    val reboundByPsi: List<PsiRow>,
+    /** "weight": FOX's starting pressure is the rider's weight in lb as psi. */
+    val psiRule: String?,
 ) {
+    /** The starting clicks for an air pressure, if the part has such a table. */
+    fun byPsi(psi: Int): Map<String, Int>? = reboundByPsi.firstOrNull { psi >= it.lo && psi < it.hi }?.clicks
+
     fun adjuster(id: String): Adjuster? = adjusters.firstOrNull { it.id == id }
 
     /** The chart row for a rider weight; below or above the chart, its first or last row. Null without a chart. */
@@ -184,6 +201,13 @@ data class Part(
             val default = o.optJSONObject("default")?.let { d -> d.keys().asSequence().associateWith { d.getInt(it) } } ?: emptyMap()
             require(default.keys.all { it == "psi" || it in ids }) { "${o.optString("id")}: default names an unknown adjuster" }
             val tips = o.optJSONObject("tips")?.let { d -> d.keys().asSequence().associateWith { d.getString(it) } } ?: emptyMap()
+            val byPsi = o.optJSONArray("rebound_by_psi")?.let { a ->
+                (0 until a.length()).map { i ->
+                    val r = a.getJSONObject(i)
+                    PsiRow(r.getInt("lo"), r.getInt("hi"), r.keys().asSequence().filter { it != "lo" && it != "hi" }.associateWith { r.getInt(it) })
+                }
+            } ?: emptyList()
+            require(byPsi.all { r -> r.clicks.keys.all { it in ids } }) { "${o.optString("id")}: rebound_by_psi names an unknown adjuster" }
             require(ids.size == ids.toSet().size) { "${o.optString("id")}: adjuster ids repeat" }
             for (a in adj) require(a.partner == null || a.partner in ids) { "${o.optString("id")}: ${a.id} partner ${a.partner} missing" }
             for (r in chart) require(r.clicks.keys.all { it in ids }) { "${o.optString("id")}: chart names an unknown adjuster" }
@@ -202,6 +226,8 @@ data class Part(
                 default = default,
                 layout = layout,
                 tips = tips,
+                reboundByPsi = byPsi,
+                psiRule = o.optString("psi_rule").ifBlank { null },
             )
         }
     }

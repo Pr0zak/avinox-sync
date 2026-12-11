@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "Bikes, forks and shocks the Suspension screen knows. Read by the phone app and the web dashboard. Click counts are clicks out from fully closed (clockwise). Sources are in docs/BIKES.md. Per part: air_where (the valve), default (dials for a new setup), layout (tiles on the phone screen; optional), tips (extra advice for Diagnose; optional). Per adjuster: name (as it is called in advice), max (null when not published).",
+  "note": "Bikes, forks and shocks the Suspension screen knows. Read by the phone app and the web dashboard. Click counts are clicks out from fully closed (clockwise). Sources are in docs/BIKES.md. Per part: air_where (the valve), default (dials for a new setup), layout (tiles on the phone screen; optional), tips (extra advice for Diagnose; optional). Per adjuster: name (as it is called in advice), max (null when not published). Per bike: shock_psi_kg (Amflow's starting shock pressure by total weight in kg; the nearest row is used), status (full or partial) and missing (what is not published). Per shock: psi_rule weight (FOX's start: weight in lb as psi) and rebound_by_psi (FOX's starting rebound by air pressure, lo inclusive). A lever can be on a fork or a shock.",
   "bikes": [
     {
       "id": "pl-carbon-pro",
@@ -14,6 +14,211 @@
         "mullet"
       ],
       "status": "full"
+    },
+    {
+      "id": "pl-carbon",
+      "name": "Amflow PL Carbon",
+      "fork": "fox36-performance-grip",
+      "shock": "fox-float-performance",
+      "rear_travel_mm": 150,
+      "shock_size": "185×55",
+      "wheels": [
+        "29",
+        "mullet"
+      ],
+      "shock_psi_kg": [
+        [
+          50,
+          93
+        ],
+        [
+          60,
+          115
+        ],
+        [
+          70,
+          138
+        ],
+        [
+          80,
+          160
+        ],
+        [
+          90,
+          183
+        ],
+        [
+          100,
+          205
+        ],
+        [
+          110,
+          228
+        ],
+        [
+          120,
+          250
+        ]
+      ],
+      "status": "partial",
+      "missing": "FOX lists the fork's rebound as 10 clicks but its starting table goes to 13, so the total is not shown. The compression lever's fine steps are not counted."
+    },
+    {
+      "id": "px-carbon-pro",
+      "name": "Amflow PX Carbon Pro",
+      "fork": "fox36-factory-gripx2",
+      "shock": "fox-floatx-factory",
+      "rear_travel_mm": 150,
+      "shock_size": "210×55",
+      "wheels": [
+        "mullet",
+        "29"
+      ],
+      "shock_psi_kg": [
+        [
+          50,
+          107
+        ],
+        [
+          60,
+          131
+        ],
+        [
+          70,
+          155
+        ],
+        [
+          80,
+          178
+        ],
+        [
+          90,
+          202
+        ],
+        [
+          100,
+          226
+        ],
+        [
+          110,
+          250
+        ],
+        [
+          120,
+          273
+        ]
+      ],
+      "status": "full"
+    },
+    {
+      "id": "px-carbon",
+      "name": "Amflow PX Carbon",
+      "fork": "fox36-performance-grip",
+      "shock": "fox-floatx-performance",
+      "rear_travel_mm": 150,
+      "shock_size": "210×55",
+      "wheels": [
+        "mullet",
+        "29"
+      ],
+      "status": "partial",
+      "missing": "Amflow's PX shock table is written for the PX Carbon Pro, so the shock starts at FOX's rule: your weight in lb as psi. FOX lists the fork's rebound as 10 clicks but its starting table goes to 13, so the total is not shown."
+    },
+    {
+      "id": "pr-carbon-pro",
+      "name": "Amflow PR Carbon Pro",
+      "fork": "fox36-performance-grip",
+      "shock": "fox-floatx-performance",
+      "rear_travel_mm": 150,
+      "shock_size": "210×55",
+      "wheels": [
+        "mullet",
+        "29"
+      ],
+      "shock_psi_kg": [
+        [
+          50,
+          107
+        ],
+        [
+          60,
+          131
+        ],
+        [
+          70,
+          155
+        ],
+        [
+          80,
+          178
+        ],
+        [
+          90,
+          202
+        ],
+        [
+          100,
+          226
+        ],
+        [
+          110,
+          250
+        ],
+        [
+          120,
+          273
+        ]
+      ],
+      "status": "partial",
+      "missing": "FOX lists the fork's rebound as 10 clicks but its starting table goes to 13, so the total is not shown. The compression lever's fine steps are not counted."
+    },
+    {
+      "id": "pr-carbon",
+      "name": "Amflow PR Carbon",
+      "fork": "fox-awlhd-rail",
+      "shock": "fox-float-rhythm",
+      "rear_travel_mm": 150,
+      "shock_size": "210×55",
+      "wheels": [
+        "mullet",
+        "29"
+      ],
+      "shock_psi_kg": [
+        [
+          50,
+          93
+        ],
+        [
+          60,
+          115
+        ],
+        [
+          70,
+          138
+        ],
+        [
+          80,
+          160
+        ],
+        [
+          90,
+          183
+        ],
+        [
+          100,
+          205
+        ],
+        [
+          110,
+          228
+        ],
+        [
+          120,
+          250
+        ]
+      ],
+      "status": "partial",
+      "missing": "FOX publishes no manual for the FLOAT Rhythm, so its rebound has no click count or starting table. FOX lists the fork's rebound as 9 clicks but its table goes to 13, so the total is not shown."
     }
   ],
   "forks": [
@@ -219,6 +424,299 @@
           "hsr": 0
         }
       ]
+    },
+    {
+      "id": "fox36-performance-grip",
+      "name": "FOX 36 Performance GRIP",
+      "short": "FOX 36 GRIP",
+      "travel_mm": 160,
+      "air_label": "Left · air",
+      "air_where": "Schrader valve under the cap, top of the left leg",
+      "sag": {
+        "target_pct": 17.5,
+        "stroke_mm": 160,
+        "psi_step": 1,
+        "psi_lo": 50,
+        "psi_hi": 120,
+        "mm_step": 1.0,
+        "what": "stanchion",
+        "how": "Slide the O-ring down to the seal. Get on in riding position, standing with weight on the pedals, then step off gently without compressing it. Measure seal to O-ring."
+      },
+      "lever": {
+        "label": "Compression lever",
+        "positions": [
+          "OPEN",
+          "MEDIUM",
+          "FIRM"
+        ]
+      },
+      "layout": [
+        {
+          "note": "Top of the fork legs, looking down from the saddle",
+          "tiles": [
+            {
+              "type": "air",
+              "label": "Left · air"
+            },
+            {
+              "type": "lever",
+              "label": "Right · compression"
+            }
+          ]
+        },
+        {
+          "note": "Bottom of the right leg, looking up from below",
+          "tiles": [
+            {
+              "type": "dials",
+              "of": [
+                "lsr"
+              ],
+              "label": "Rebound"
+            }
+          ]
+        }
+      ],
+      "adjusters": [
+        {
+          "id": "lsr",
+          "short": "Rebound",
+          "name": "rebound knob",
+          "part": "knob",
+          "max": null,
+          "hue": "red",
+          "out": "faster",
+          "in": "slower",
+          "where": "Bottom of the right fork leg · looking up from below",
+          "what": "Rebound: tracking over chatter and roots, and recovery from hits."
+        }
+      ],
+      "chart": [
+        {
+          "min": 120,
+          "max": 130,
+          "psi": 71,
+          "lsr": 13
+        },
+        {
+          "min": 130,
+          "max": 140,
+          "psi": 76,
+          "lsr": 12
+        },
+        {
+          "min": 140,
+          "max": 150,
+          "psi": 81,
+          "lsr": 11
+        },
+        {
+          "min": 150,
+          "max": 160,
+          "psi": 85,
+          "lsr": 10
+        },
+        {
+          "min": 160,
+          "max": 170,
+          "psi": 90,
+          "lsr": 9
+        },
+        {
+          "min": 170,
+          "max": 180,
+          "psi": 95,
+          "lsr": 8
+        },
+        {
+          "min": 180,
+          "max": 190,
+          "psi": 99,
+          "lsr": 7
+        },
+        {
+          "min": 190,
+          "max": 200,
+          "psi": 104,
+          "lsr": 6
+        },
+        {
+          "min": 200,
+          "max": 210,
+          "psi": 109,
+          "lsr": 5
+        },
+        {
+          "min": 210,
+          "max": 220,
+          "psi": 113,
+          "lsr": 4
+        },
+        {
+          "min": 220,
+          "max": 230,
+          "psi": 115,
+          "lsr": 3
+        },
+        {
+          "min": 230,
+          "max": 240,
+          "psi": 117,
+          "lsr": 2
+        },
+        {
+          "min": 240,
+          "max": 250,
+          "psi": 120,
+          "lsr": 1
+        }
+      ]
+    },
+    {
+      "id": "fox-awlhd-rail",
+      "name": "FOX AWL HD Sport RAIL 2.0",
+      "short": "FOX AWL HD",
+      "travel_mm": 160,
+      "air_label": "Left · air",
+      "air_where": "Schrader valve under the cap, top of the left leg",
+      "sag": {
+        "target_pct": 17.5,
+        "stroke_mm": 160,
+        "psi_step": 1,
+        "psi_lo": 50,
+        "psi_hi": 120,
+        "mm_step": 1.0,
+        "what": "stanchion",
+        "how": "Slide the O-ring down to the seal. Get on in riding position, standing with weight on the pedals, then step off gently without compressing it. Measure seal to O-ring."
+      },
+      "lever": {
+        "label": "Compression dial",
+        "positions": [
+          "OPEN",
+          "FIRM"
+        ]
+      },
+      "layout": [
+        {
+          "note": "Top of the fork legs, looking down from the saddle",
+          "tiles": [
+            {
+              "type": "air",
+              "label": "Left · air"
+            },
+            {
+              "type": "lever",
+              "label": "Right · compression"
+            }
+          ]
+        },
+        {
+          "note": "Bottom of the right leg, looking up from below",
+          "tiles": [
+            {
+              "type": "dials",
+              "of": [
+                "lsr"
+              ],
+              "label": "Rebound"
+            }
+          ]
+        }
+      ],
+      "adjusters": [
+        {
+          "id": "lsr",
+          "short": "Rebound",
+          "name": "rebound knob",
+          "part": "knob",
+          "max": null,
+          "hue": "red",
+          "out": "faster",
+          "in": "slower",
+          "where": "Bottom of the right fork leg · looking up from below",
+          "what": "Rebound: tracking over chatter and roots, and recovery from hits."
+        }
+      ],
+      "chart": [
+        {
+          "min": 120,
+          "max": 130,
+          "psi": 71,
+          "lsr": 13
+        },
+        {
+          "min": 130,
+          "max": 140,
+          "psi": 76,
+          "lsr": 12
+        },
+        {
+          "min": 140,
+          "max": 150,
+          "psi": 81,
+          "lsr": 11
+        },
+        {
+          "min": 150,
+          "max": 160,
+          "psi": 85,
+          "lsr": 10
+        },
+        {
+          "min": 160,
+          "max": 170,
+          "psi": 90,
+          "lsr": 9
+        },
+        {
+          "min": 170,
+          "max": 180,
+          "psi": 95,
+          "lsr": 8
+        },
+        {
+          "min": 180,
+          "max": 190,
+          "psi": 99,
+          "lsr": 7
+        },
+        {
+          "min": 190,
+          "max": 200,
+          "psi": 104,
+          "lsr": 6
+        },
+        {
+          "min": 200,
+          "max": 210,
+          "psi": 109,
+          "lsr": 5
+        },
+        {
+          "min": 210,
+          "max": 220,
+          "psi": 113,
+          "lsr": 4
+        },
+        {
+          "min": 220,
+          "max": 230,
+          "psi": 115,
+          "lsr": 3
+        },
+        {
+          "min": 230,
+          "max": 240,
+          "psi": 117,
+          "lsr": 2
+        },
+        {
+          "min": 240,
+          "max": 250,
+          "psi": 120,
+          "lsr": 1
+        }
+      ]
     }
   ],
   "shocks": [
@@ -375,6 +873,217 @@
           "max": 260,
           "psi": 260,
           "lsr": 2
+        }
+      ]
+    },
+    {
+      "id": "fox-floatx-performance",
+      "name": "FOX Float X Performance",
+      "short": "Float X Performance",
+      "air_where": "Schrader valve on the air can",
+      "sag": {
+        "target_pct": 28.5,
+        "stroke_mm": 55,
+        "psi_step": 5,
+        "psi_lo": 100,
+        "psi_hi": 350,
+        "mm_step": 0.5,
+        "what": "shaft",
+        "how": "Climb switch OPEN. Slide the O-ring to the air-can seal, sit in riding position for a few seconds, step off gently. Measure seal to O-ring."
+      },
+      "psi_rule": "weight",
+      "lever": {
+        "label": "Climb switch",
+        "positions": [
+          "OPEN",
+          "FIRM"
+        ]
+      },
+      "adjusters": [
+        {
+          "id": "lsr",
+          "short": "LSR",
+          "name": "red rebound knob",
+          "part": "knob",
+          "max": 16,
+          "hue": "red",
+          "out": "faster",
+          "in": "slower",
+          "where": "Red knob on the shock body",
+          "what": "Rebound: how fast the rear wheel comes back to the ground."
+        }
+      ],
+      "rebound_by_psi": [
+        {
+          "lo": 0,
+          "hi": 120,
+          "lsr": 10
+        },
+        {
+          "lo": 120,
+          "hi": 140,
+          "lsr": 9
+        },
+        {
+          "lo": 140,
+          "hi": 160,
+          "lsr": 8
+        },
+        {
+          "lo": 160,
+          "hi": 180,
+          "lsr": 7
+        },
+        {
+          "lo": 180,
+          "hi": 200,
+          "lsr": 6
+        },
+        {
+          "lo": 200,
+          "hi": 220,
+          "lsr": 5
+        },
+        {
+          "lo": 220,
+          "hi": 240,
+          "lsr": 4
+        },
+        {
+          "lo": 240,
+          "hi": 260,
+          "lsr": 3
+        },
+        {
+          "lo": 260,
+          "hi": 280,
+          "lsr": 2
+        },
+        {
+          "lo": 280,
+          "hi": 351,
+          "lsr": 1
+        }
+      ]
+    },
+    {
+      "id": "fox-float-performance",
+      "name": "FOX Float Performance",
+      "short": "Float Performance",
+      "air_where": "Schrader valve on the EVOL air can",
+      "sag": {
+        "target_pct": 28.5,
+        "stroke_mm": 55,
+        "psi_step": 5,
+        "psi_lo": 100,
+        "psi_hi": 350,
+        "mm_step": 0.5,
+        "what": "shaft",
+        "how": "Climb switch OPEN. Slide the O-ring to the air-can seal, sit in riding position for a few seconds, step off gently. Measure seal to O-ring."
+      },
+      "psi_rule": "weight",
+      "lever": {
+        "label": "Climb switch",
+        "positions": [
+          "OPEN",
+          "FIRM"
+        ]
+      },
+      "adjusters": [
+        {
+          "id": "lsr",
+          "short": "LSR",
+          "name": "rebound knob",
+          "part": "knob",
+          "max": 12,
+          "hue": "red",
+          "out": "faster",
+          "in": "slower",
+          "where": "Rebound knob on the shock eyelet",
+          "what": "Rebound: how fast the rear wheel comes back to the ground."
+        }
+      ],
+      "rebound_by_psi": [
+        {
+          "lo": 0,
+          "hi": 120,
+          "lsr": 10
+        },
+        {
+          "lo": 120,
+          "hi": 140,
+          "lsr": 9
+        },
+        {
+          "lo": 140,
+          "hi": 160,
+          "lsr": 8
+        },
+        {
+          "lo": 160,
+          "hi": 180,
+          "lsr": 7
+        },
+        {
+          "lo": 180,
+          "hi": 200,
+          "lsr": 6
+        },
+        {
+          "lo": 200,
+          "hi": 220,
+          "lsr": 5
+        },
+        {
+          "lo": 220,
+          "hi": 240,
+          "lsr": 4
+        },
+        {
+          "lo": 240,
+          "hi": 260,
+          "lsr": 3
+        },
+        {
+          "lo": 260,
+          "hi": 280,
+          "lsr": 2
+        },
+        {
+          "lo": 280,
+          "hi": 351,
+          "lsr": 1
+        }
+      ]
+    },
+    {
+      "id": "fox-float-rhythm",
+      "name": "FOX Float Rhythm",
+      "short": "Float Rhythm",
+      "air_where": "Schrader valve on the air can",
+      "sag": {
+        "target_pct": 28.5,
+        "stroke_mm": 55,
+        "psi_step": 5,
+        "psi_lo": 100,
+        "psi_hi": 350,
+        "mm_step": 0.5,
+        "what": "shaft",
+        "how": "Slide the O-ring to the air-can seal, sit in riding position for a few seconds, step off gently. Measure seal to O-ring."
+      },
+      "psi_rule": "weight",
+      "adjusters": [
+        {
+          "id": "lsr",
+          "short": "LSR",
+          "name": "rebound knob",
+          "part": "knob",
+          "max": null,
+          "hue": "red",
+          "out": "faster",
+          "in": "slower",
+          "where": "Rebound knob on the shock eyelet",
+          "what": "Rebound: how fast the rear wheel comes back to the ground."
         }
       ]
     }

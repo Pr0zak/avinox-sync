@@ -35,7 +35,10 @@ data class Adj(val fork: Boolean, val a: Adjuster) {
     val rebound: Boolean get() = a.outWord == "faster"
 }
 
-/** The rider's working setup: air and clicks by [Adj.key]; [lever] is the shock lever's position, if it has one. */
+/**
+ * The rider's working setup: air and clicks by [Adj.key]. [lever] is the shock lever's
+ * position and [forkLever] the fork's, when the part has one.
+ */
 data class Setup(
     val bike: String,
     val weightLbs: Int = 180,
@@ -45,12 +48,25 @@ data class Setup(
     val shockPsi: Int,
     val clicks: Map<String, Int>,
     val lever: String? = null,
+    val forkLever: String? = null,
 ) {
-    fun get(a: Adj): Int = clicks[a.key] ?: 0
+    fun lever(fork: Boolean): String? = if (fork) forkLever else lever
+    fun withLever(fork: Boolean, v: String): Setup = if (fork) copy(forkLever = v) else copy(lever = v)
+
+    /** Clicks out; [UNSET] when no source gives a starting value and the rider has not set it. */
+    fun get(a: Adj): Int = clicks[a.key] ?: UNSET
+
+    /** The value as shown: "—" while unset. */
+    fun shown(a: Adj): String = get(a).let { if (it < 0) "—" else "$it" }
     fun psi(fork: Boolean): Int = if (fork) forkPsi else shockPsi
 
     /** [a] set to [v], kept between 0 and the adjuster's clicks (or 99 when the maker does not say). */
     fun with(a: Adj, v: Int): Setup = copy(clicks = clicks + (a.key to v.coerceIn(0, a.max ?: 99)))
+
+    companion object {
+        /** A dial with no known value. Saved as -1. */
+        const val UNSET = -1
+    }
 
     fun withPsi(kit: Kit, fork: Boolean, v: Int): Setup {
         val s = kit.part(fork).sag
@@ -85,7 +101,7 @@ data class Setup(
         for (fork in listOf(true, false)) {
             val o = JSONObject().put("psi", psi(fork))
             kit.adjs.filter { it.fork == fork }.forEach { o.put(it.a.id, get(it)) }
-            if (!fork && lever != null) o.put("lever", lever)
+            lever(fork)?.let { o.put("lever", it) }
             put(if (fork) "fork" else "shock", o)
         }
     }
@@ -95,7 +111,7 @@ data class Change(val label: String, val from: Int, val to: Int, val unit: Strin
 
 /** A new setup for [kit]: the parts' catalog defaults, or the baseline for 180 lb where they give none. */
 fun defaultSetup(kit: Kit): Setup {
-    val base = baseline(kit, 180, "balanced", "29", null)
+    val base = baseline(kit, 180, "balanced", kit.bike.wheels.first(), null)
     val clicks = kit.adjs.associate { a -> a.key to (kit.part(a.fork).default[a.a.id] ?: base.get(a)) }
     return base.copy(
         forkPsi = kit.fork.default["psi"] ?: base.forkPsi,
@@ -118,41 +134,56 @@ fun parseSetup(o: JSONObject, kit: Kit, d: Setup = defaultSetup(kit)): Setup {
         bike = kit.bike.id,
         weightLbs = o.optInt("weight_lbs", d.weightLbs),
         style = o.optString("style", d.style),
-        wheel = o.optString("wheel", d.wheel),
+        wheel = o.optString("wheel", d.wheel).takeIf { it in kit.bike.wheels } ?: d.wheel,
         forkPsi = f?.optInt("psi", d.forkPsi) ?: d.forkPsi,
         shockPsi = s?.optInt("psi", d.shockPsi) ?: d.shockPsi,
         clicks = clicks,
         lever = kit.shock.lever?.let { l -> s?.optString("lever", d.lever ?: l.positions.first())?.takeIf { it in l.positions } ?: d.lever ?: l.positions.first() },
+        forkLever = kit.fork.lever?.let { l -> f?.optString("lever", d.forkLever ?: l.positions.first())?.takeIf { it in l.positions } ?: d.forkLever ?: l.positions.first() },
     )
 }
 
 /**
- * Starting point from rider weight, riding style and wheel setup: each part's
- * pressure chart (air and the clicks it lists), the maker's starting clicks for the
- * rest, then the riding style's offsets. Without a chart the air and the clicks
- * with no start stay as in [current] (or the catalog default).
+ * Starting point from rider weight, riding style and wheel setup.
+ *
+ * Air: Amflow's shock table for the bike (nearest weight), else the part's chart,
+ * else FOX's rule of weight in lb as psi, else the catalog default. Clicks: the
+ * chart's row, FOX's table by air pressure, the maker's start, the default, or as
+ * in [current]. Then the riding style's offsets, and 5 psi more in the shock for
+ * a mullet on a bike sold with 29" wheels.
  */
 fun baseline(kit: Kit, weight: Int, style: String, wheel: String, current: Setup?): Setup {
-    fun start(fork: Boolean): Pair<Int?, Map<String, Int>> {
+    fun side(fork: Boolean) = if (fork) "fork" else "shock"
+    fun psiFor(fork: Boolean): Int {
+        val part = kit.part(fork)
+        if (!fork && kit.bike.shockPsiKg.isNotEmpty()) {
+            val kg = weight / 2.20462
+            return kit.bike.shockPsiKg.minByOrNull { kotlin.math.abs(it.first - kg) }!!.second
+        }
+        part.chartRow(weight)?.let { return it.psi }
+        if (part.psiRule == "weight") return weight
+        return part.default["psi"] ?: current?.psi(fork) ?: part.sag.psiLo
+    }
+    val psi = mapOf(true to psiFor(true), false to psiFor(false))
+    val clicks = mutableMapOf<String, Int>()
+    for (fork in listOf(true, false)) {
         val part = kit.part(fork)
         val row = part.chartRow(weight)
-        val clicks = part.adjusters.mapNotNull { a ->
-            val v = row?.clicks?.get(a.id) ?: a.start ?: part.default[a.id] ?: current?.clicks?.get("${if (fork) "fork" else "shock"}_${a.id}")
-            v?.let { "${if (fork) "fork" else "shock"}_${a.id}" to it }
-        }.toMap()
-        return (row?.psi ?: part.default["psi"]) to clicks
+        val byPsi = part.byPsi(psi.getValue(fork))
+        for (a in part.adjusters) {
+            val key = "${side(fork)}_${a.id}"
+            val v = row?.clicks?.get(a.id) ?: byPsi?.get(a.id) ?: a.start ?: part.default[a.id] ?: current?.clicks?.get(key)
+            if (v != null) clicks[key] = v
+        }
     }
-    val (fPsi0, fClicks) = start(true)
-    val (sPsi0, sClicks) = start(false)
-    var fPsi = fPsi0 ?: current?.forkPsi ?: kit.fork.sag.psiLo
-    var sPsi = sPsi0 ?: current?.shockPsi ?: kit.shock.sag.psiLo
-    val clicks = (fClicks + sClicks).toMutableMap()
+    var fPsi = psi.getValue(true)
+    var sPsi = psi.getValue(false)
     fun bump(fork: Boolean, id: String, d: Int) {
         val a = kit.adj(fork, id) ?: return
-        val v = clicks[a.key] ?: return
+        val v = clicks[a.key]?.takeIf { it >= 0 } ?: return
         clicks[a.key] = (v + d).coerceIn(0, a.max ?: 99)
     }
-    if (wheel == "mullet") sPsi += 5
+    if (wheel == "mullet" && kit.bike.wheels.first() != "mullet") sPsi += 5
     when (style) {
         "plush" -> { fPsi -= 4; sPsi -= 8; bump(true, "lsc", 2); bump(true, "hsc", 1); bump(false, "lsc", 2) }
         "enduro" -> { fPsi += 4; sPsi += 8; bump(true, "lsc", -2); bump(true, "hsc", -1); bump(false, "lsc", -2) }
@@ -161,13 +192,11 @@ fun baseline(kit: Kit, weight: Int, style: String, wheel: String, current: Setup
     return Setup(
         bike = kit.bike.id, weightLbs = weight, style = style, wheel = wheel,
         forkPsi = fPsi, shockPsi = sPsi,
-        clicks = kit.adjs.associate { a -> a.key to (clicks[a.key] ?: current?.get(a) ?: 0) },
+        clicks = kit.adjs.associate { a -> a.key to (clicks[a.key] ?: current?.get(a) ?: Setup.UNSET) },
         lever = kit.shock.lever?.positions?.first(),
+        forkLever = kit.fork.lever?.positions?.first(),
     )
 }
-
-/** Whether both parts have a pressure chart, so a suggested start can be offered. */
-fun hasCharts(kit: Kit): Boolean = kit.fork.chart.isNotEmpty() && kit.shock.chart.isNotEmpty()
 
 // ---------- Diagnose ----------
 
@@ -181,8 +210,11 @@ class Symptom(
     val steps: List<Step>,
     private val text: (Kit, (Step) -> String) -> String,
 ) {
-    /** Shown only when the bike has every adjuster the fix turns. */
-    fun fits(kit: Kit): Boolean = steps.all { kit.adj(it.fork, it.id) != null }
+    /** Shown only when the bike has every adjuster the fix turns, and each has a known value in [setup]. */
+    fun fits(kit: Kit, setup: Setup? = null): Boolean = steps.all { st ->
+        val a = kit.adj(st.fork, st.id) ?: return@all false
+        setup == null || setup.get(a) >= 0
+    }
 
     fun remedy(kit: Kit): String = text(kit) { s -> turn(kit, s) }
 
@@ -193,9 +225,10 @@ class Symptom(
         "${a.label} $n ${if (n == 1) "click" else "clicks"} ${if (s.delta < 0) a.a.inWord else a.a.outWord}"
     }
 
+    /** Turns each dial; a dial with no known value is left as it is. */
     fun apply(kit: Kit, setup: Setup): Setup = steps.fold(setup) { acc, s ->
         val a = kit.adj(s.fork, s.id)!!
-        acc.with(a, acc.get(a) + s.delta)
+        if (acc.get(a) < 0) acc else acc.with(a, acc.get(a) + s.delta)
     }
 
     companion object {
