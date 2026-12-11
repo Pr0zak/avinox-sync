@@ -1612,15 +1612,36 @@ function applyTheme() {
   tb.title = theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
 }
 applyTheme();
+/* Units and theme are shared with the phone app: the phone keeps them, a switch on either
+   side changes both. "system" on the phone means the browser's own light or dark setting. */
+function saveDisplay(body) {
+  fetch("/api/settings/display", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => {});
+}
+async function syncDisplay() {
+  try {
+    const r = await fetch("/api/settings/display", { headers: { Accept: "application/json" } });
+    if (!r.ok) return;
+    const d = await r.json();
+    const t = d.theme === "system" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : d.theme;
+    const changed = t !== theme || d.units !== units;
+    theme = t; units = d.units === "km" ? "km" : "mi";
+    store.set("avinox-theme", theme); store.set("avinox-units", units);
+    if (changed) { applyTheme(); render(); }
+  } catch (e) { /* the phone did not answer: keep this browser's choice */ }
+}
+syncDisplay();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) syncDisplay(); });
 document.getElementById("theme").addEventListener("click", () => {
   theme = theme === "dark" ? "light" : "dark";
   store.set("avinox-theme", theme);
+  saveDisplay({ theme });
   applyTheme();
   render(); // charts read the color tokens when they draw
 });
 document.getElementById("units").addEventListener("click", () => {
   units = units === "km" ? "mi" : "km";
   store.set("avinox-units", units);
+  saveDisplay({ units });
   render();
 });
 // Footer: the app version serving the page.

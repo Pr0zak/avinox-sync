@@ -116,6 +116,31 @@ class DashboardServer(
                 }
                 get("/api/suspension") { api(call) { suspension() } }
                 post("/api/suspension") { write(call) { body -> saveSuspension(JSONObject(body)) } }
+                // Units and theme, shared with the app: a switch on either side changes both.
+                get("/api/settings/display") { api(call) { display() } }
+                put("/api/settings/display") {
+                    write(call) { body ->
+                        val o = JSONObject(body)
+                        val prefs = Prefs(context)
+                        if (o.has("units")) {
+                            val u = o.getString("units")
+                            require(u == "mi" || u == "km") { "Units must be mi or km." }
+                            prefs.metric = u == "km"
+                        }
+                        if (o.has("theme")) {
+                            val t = o.getString("theme")
+                            require(t in setOf("system", "light", "dark")) { "Theme must be system, light or dark." }
+                            prefs.theme = t
+                        }
+                        // The app's screens read Compose state; change it on the main thread.
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            io.github.pr0zak.avinoxsync.Units.metric = prefs.metric
+                            io.github.pr0zak.avinoxsync.ThemeMode.choice = prefs.theme
+                            io.github.pr0zak.avinoxsync.SyncWidget.refresh(context)
+                        }
+                        display()
+                    }
+                }
                 put("/api/settings/hr-max") {
                     write(call) { body ->
                         val o = JSONObject(body)
@@ -352,6 +377,11 @@ class DashboardServer(
                 .put("rides_with_data", per.count { it.optLong(col, 0) > 0 }))
         }
         return JSONObject().put("samples", total).put("rides", rows.size).put("fields", out)
+    }
+
+    private fun display(): JSONObject {
+        val prefs = Prefs(context)
+        return JSONObject().put("units", if (prefs.metric) "km" else "mi").put("theme", prefs.theme)
     }
 
     private fun suspension(): JSONObject {

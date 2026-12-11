@@ -142,7 +142,8 @@ fun AppHead(title: String, subtitle: String? = null, right: @Composable () -> Un
 @Composable
 fun DisplayToggles() {
     val c = Avx.c
-    val prefs = Prefs(androidx.compose.ui.platform.LocalContext.current)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = Prefs(context)
     @Composable
     fun slider(label: String, right: Boolean, onToggle: () -> Unit, left: @Composable () -> Unit, rightContent: @Composable () -> Unit) {
         val x by androidx.compose.animation.core.animateDpAsState(if (right) 30.dp else 2.dp, label = "thumb")
@@ -161,7 +162,7 @@ fun DisplayToggles() {
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         val metric = Units.metric
-        slider("Metric units", metric, { Units.metric = !metric; prefs.metric = !metric },
+        slider("Metric units", metric, { Units.metric = !metric; prefs.metric = !metric; SyncWidget.refresh(context) },
             { Text("mi", style = AvxType.mono, fontSize = 11.sp, color = if (!metric) c.accent else c.mute) },
             { Text("km", style = AvxType.mono, fontSize = 11.sp, color = if (metric) c.accent else c.mute) })
         val dark = c.dark

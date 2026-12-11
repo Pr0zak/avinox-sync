@@ -103,6 +103,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
         }
     }
     var dashNote by remember { mutableStateOf<String?>(null) }
+    var dashWant by remember { mutableStateOf<Boolean?>(null) }
     var dashCode by remember { mutableStateOf(io.github.pr0zak.avinoxsync.web.DashboardServer.passcode(context)) }
     var archiveBusy by remember { mutableStateOf(false) }
     var archiveNote by remember { mutableStateOf<String?>(null) }
@@ -252,7 +253,15 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
             // ---- the dashboard served from this phone
             Section(Icons.Filled.Language, "Dashboard") {
                 val running = io.github.pr0zak.avinoxsync.web.DashboardService.running
-                ToggleRow("Dashboard on Wi-Fi", if (running == null) "Off" else "On", running != null) { on ->
+                val dashStatus = io.github.pr0zak.avinoxsync.web.DashboardService.status
+                // The service starts and stops in the background: show the state asked for until it
+                // has, and ignore taps meanwhile, so a second tap cannot start it twice.
+                LaunchedEffect(running, dashStatus) { dashWant = null }
+                LaunchedEffect(dashWant) { if (dashWant != null) { kotlinx.coroutines.delay(8000); dashWant = null } }
+                val dashOn = dashWant ?: (running != null)
+                ToggleRow("Dashboard on Wi-Fi", if (dashWant == true && running == null) "Turning on…" else if (dashOn) "On" else "Off", dashOn) { on ->
+                    if (dashWant != null) return@ToggleRow
+                    dashWant = on
                     if (on) {
                         io.github.pr0zak.avinoxsync.web.DashboardService.status = null
                         io.github.pr0zak.avinoxsync.web.DashboardService.start(context)?.let { dashCode = it }
@@ -302,14 +311,14 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
 
             Section(Icons.Filled.Straighten, "Display") {
                 ToggleRow("Metric units", if (Units.metric) "km, km/h, m, °C, kg" else "mi, mph, ft, °F, lb", Units.metric) {
-                    Units.metric = it; prefs.metric = it
+                    Units.metric = it; prefs.metric = it; SyncWidget.refresh(context)
                 }
-                Hint("The web dashboard has its own switch. Air pressure stays in psi.")
+                Hint("The dashboard follows these, and its switches change them here. Air pressure stays in psi.")
                 Spacer(Modifier.height(10.dp))
                 Text("Theme", style = MaterialTheme.typography.bodyLarge)
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("system" to "As phone", "light" to "Light", "dark" to "Dark").forEach { (k, label) ->
+                    listOf("system" to "Same as phone", "light" to "Light", "dark" to "Dark").forEach { (k, label) ->
                         val on = ThemeMode.choice == k
                         val pick = { ThemeMode.choice = k; prefs.theme = k }
                         if (on) Button(onClick = pick) { Text(label) } else OutlinedButton(onClick = pick) { Text(label) }

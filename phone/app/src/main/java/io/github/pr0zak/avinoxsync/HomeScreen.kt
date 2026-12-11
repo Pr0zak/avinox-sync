@@ -528,7 +528,7 @@ private fun WeeksCard(rides: List<JSONObject>, now: Long) {
     val c = Avx.c
     val zone = ZoneId.systemDefault()
     val thisWeek = Instant.ofEpochMilli(now).atZone(zone).toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-    val weeks: List<Pair<LocalDate, Double>> = remember(rides, thisWeek) {
+    val weeks: List<Pair<LocalDate, Double>> = remember(rides, thisWeek, Units.metric) {
         val starts = (9 downTo 0).map { thisWeek.minusWeeks(it.toLong()) }
         val miles = DoubleArray(10)
         rides.forEach { r ->

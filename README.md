@@ -117,6 +117,8 @@ when Wi-Fi drops.
 
 - Each time it turns on, it picks a new passcode and a random port
   (10000–32767).
+- Units (mi or km) and theme (light or dark) are shared with the app: a
+  switch on either side changes both.
 
 - Only devices on that Wi-Fi can reach it; it never listens on mobile data
   or a VPN.

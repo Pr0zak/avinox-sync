@@ -145,7 +145,7 @@ private enum class MapMode(val label: String) { SPEED("Speed"), ASSIST("Assist")
 /** The charts the chip row switches between. */
 private enum class Series(val label: String) {
     POWER("Power"), SPEED("Speed"), HEART("Heart rate"), ALTITUDE("Elevation"),
-    CADENCE("Cadence"), BATTERY("Battery"), DRAIN("Battery drain"), TEMP("Drive unit temp"),
+    CADENCE("Cadence"), BATTERY("Battery"), DRAIN("Battery drain"), TEMP("Drive unit"),
 }
 
 private fun zoneOf(bpm: Float?, bounds: List<Int>): Int? {
@@ -746,7 +746,7 @@ private fun DrainStretches(d: RideData, drainColor: Color, onPick: (Int) -> Unit
     Panel(padding = 12.dp) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text("Battery use by stretch", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.ink, modifier = Modifier.weight(1f))
-            Text("≈ 1 mi each · ±1%", style = AvxType.mono, fontSize = 11.sp, color = c.mute)
+            Text(if (Units.metric) "≈ 1.6 km each · ±1%" else "≈ 1 mi each · ±1%", style = AvxType.mono, fontSize = 11.sp, color = c.mute)
         }
         listOf("Highest use" to hungry, "Lowest use" to thrifty).forEach { (title, rows) ->
             if (rows.isEmpty()) return@forEach
@@ -770,7 +770,7 @@ private fun DrainStretches(d: RideData, drainColor: Color, onPick: (Int) -> Unit
                         Text("%/${Units.distUnit}", style = AvxType.mono, fontSize = 11.sp, color = c.mute)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("%.1f–%.1f mi · %s–%s".format(x.mi0, x.mi1, hm(x.t0), hm(x.t1)), fontSize = 13.sp, color = c.ink)
+                        Text("%.1f–%.1f %s · %s–%s".format(x.mi0, x.mi1, Units.distUnit, hm(x.t0), hm(x.t1)), fontSize = 13.sp, color = c.ink)
                         Text(bits.joinToString(" · "), fontSize = 11.5.sp, color = c.ink2)
                     }
                 }

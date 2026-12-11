@@ -206,6 +206,8 @@ function suspDefaultProfiles(d) {
    or starts from the suggested start for the rider. Same rules as the phone. */
 function suspPickKit(bikeId, forkId, shockId) {
   const oldKit = SUSP_KIT, oldKey = suspKitKey();
+  // An Ask AI answer names the old parts' dials; it does not carry over.
+  suspAi.answer = null; suspAi.error = "";
   const others = { ...(suspState.other_bikes || {}) };
   const cur = { ...suspState }; delete cur.other_bikes;
   others[oldKey] = cur;
@@ -230,6 +232,9 @@ function suspPickKit(bikeId, forkId, shockId) {
   suspFill(suspState, d);
   if (!suspState.profiles || !suspState.profiles.length) suspState.profiles = suspDefaultProfiles(d);
   suspState.profiles.forEach((p) => suspFill(p, d));
+  // Same rule as on load: no saved choice means the first profile; the old "Working Setup" means none.
+  if (!suspState.active_profile) suspState.active_profile = suspState.profiles[0]?.name || "custom";
+  else if (suspState.active_profile === "Working Setup") suspState.active_profile = "custom";
   saveSuspensionData(); renderSuspensionBody();
 }
 
@@ -340,6 +345,7 @@ function suspTurnWords(setting, from, to) {
   const d = to - from;
   if (setting.endsWith("psi")) return d > 0 ? `add ${d} psi` : `let out ${-d} psi`;
   const a = SUSP_ADJ[setting], n = Math.abs(d), w = n === 1 ? "click" : "clicks";
+  if (!a) return "";
   return d < 0 ? `${n} ${w} clockwise (${a.in})` : `${n} ${w} counter-clockwise (${a.out})`;
 }
 

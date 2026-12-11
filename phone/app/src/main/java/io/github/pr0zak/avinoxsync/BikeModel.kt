@@ -207,18 +207,19 @@ class BikeModel internal constructor(
     }
 
     /**
-     * Battery % used per mile over the rides that have both battery readings
-     * and some distance; null when there is too little data for an estimate.
+     * Battery % used per shown distance unit (mile or km) over the rides that have
+     * both battery readings and at least a mile; null under 5 miles in all. The
+     * thresholds are in km, so the switch between units changes only the unit.
      */
     fun pctPerMile(): Double? {
-        var used = 0.0; var mi = 0.0
+        var used = 0.0; var km = 0.0
         rides.orEmpty().forEach { r ->
             if (r.isNull("battery_start") || r.isNull("battery_end")) return@forEach
-            val d = Units.dist(r.optDouble("distance_km", 0.0))
+            val d = r.optDouble("distance_km", 0.0)
             val u = r.getInt("battery_start") - r.getInt("battery_end")
-            if (d >= 1.0 && u > 0) { used += u; mi += d }
+            if (d >= Units.KM_PER_MI && u > 0) { used += u; km += d }
         }
-        return if (mi >= 5.0 && used > 0) used / mi else null
+        return if (km >= 5 * Units.KM_PER_MI && used > 0) Units.perDist(used / km) else null
     }
 }
 
