@@ -473,15 +473,29 @@ private fun Readout(d: RideData, i: Int, bounds: List<Int>, zoneColors: List<Col
                 style = AvxType.mono, color = c.ink2,
             )
             Spacer(Modifier.height(3.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                d.speed.getOrNull(i)?.let { Val("%.1f %s".format(it, Units.speedUnit)) }
-                d.hr.getOrNull(i)?.let { Val("${it.toInt()} bpm" + (zone?.let { z -> " Z${z + 1}" } ?: ""), zone?.let { zoneColors[it] }) }
-                d.rider.getOrNull(i)?.let { Val("rider ${it.toInt()} W", c.you) }
-                d.motor.getOrNull(i)?.let { Val("motor ${it.toInt()} W", c.motor) }
-                d.alt.getOrNull(i)?.let { Val("%,d %s".format(it.toInt(), Units.elevUnit)) }
-                d.assist.getOrNull(i)?.let { Val(AssistColors.name(it), AssistColors.of(it)) }
-                d.battery.getOrNull(i)?.let { Val("battery ${it.toInt()}%") }
-                d.drain.getOrNull(i)?.let { Val("drain %.1f %%/%s".format(it, Units.distUnit)) }
+            // A fixed grid: one cell per value this ride has, each with its label, so the box
+            // keeps the same size while the point moves (a missing reading shows "—").
+            val cells = buildList<Triple<String, (Int) -> Pair<String, Color?>?, Boolean>> {
+                add(Triple("Speed", { j: Int -> d.speed.getOrNull(j)?.let { "%.1f %s".format(it, Units.speedUnit) to null } }, d.speed.any { it != null }))
+                add(Triple("Heart rate", { j: Int -> d.hr.getOrNull(j)?.let { hr -> val z = zoneOf(hr, bounds); "${hr.toInt()}" + (z?.let { " Z${it + 1}" } ?: "") to z?.let { zoneColors[it] } } }, d.hr.any { it != null }))
+                add(Triple("Rider", { j: Int -> d.rider.getOrNull(j)?.let { "${it.toInt()} W" to c.you } }, d.rider.any { it != null }))
+                add(Triple("Motor", { j: Int -> d.motor.getOrNull(j)?.let { "${it.toInt()} W" to c.motor } }, d.motor.any { it != null }))
+                add(Triple("Elevation", { j: Int -> d.alt.getOrNull(j)?.let { "%,d %s".format(it.toInt(), Units.elevUnit) to null } }, d.alt.any { it != null }))
+                add(Triple("Assist", { j: Int -> d.assist.getOrNull(j)?.let { AssistColors.name(it) to AssistColors.of(it) } }, d.assist.any { it != null }))
+                add(Triple("Battery", { j: Int -> d.battery.getOrNull(j)?.let { "${it.toInt()}%" to null } }, d.battery.any { it != null }))
+                add(Triple("Drain", { j: Int -> d.drain.getOrNull(j)?.let { "%.1f %%/%s".format(it, Units.distUnit) to null } }, d.drain.any { it != null }))
+            }.filter { it.third }
+            cells.chunked(4).forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                    row.forEach { (label, value, _) ->
+                        Column(Modifier.weight(1f)) {
+                            Text(label, fontSize = 10.5.sp, color = c.mute, maxLines = 1)
+                            val v = value(i)
+                            Val(v?.first ?: "—", v?.second)
+                        }
+                    }
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
         IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Clear selection", tint = c.ink2) }
@@ -495,7 +509,7 @@ private fun Val(text: String, dot: Color? = null) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
             Spacer(Modifier.width(4.dp))
         }
-        Text(text, style = AvxType.num(15), color = Avx.c.ink)
+        Text(text, style = AvxType.num(15), color = Avx.c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
