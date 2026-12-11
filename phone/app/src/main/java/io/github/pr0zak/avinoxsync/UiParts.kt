@@ -43,6 +43,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.runtime.getValue
 
 /** A card: panel colour, hairline border, rounded corners. */
 @Composable
@@ -129,32 +135,39 @@ fun AppHead(title: String, subtitle: String? = null, right: @Composable () -> Un
 }
 
 /**
- * Two small round buttons for the header: units (shows "mi" or "km"; tap to switch) and
- * theme (sun or moon for the theme in use; tap for the other one). Both are saved like the
- * Settings → Display choices, where "As phone" can be picked again.
+ * Two small slider switches for the header: units (mi ↔ km) and theme (sun ↔ moon). The thumb
+ * sits under the choice in use; a tap switches. Both save the same settings as Settings →
+ * Display, where "As phone" can be picked again.
  */
 @Composable
 fun DisplayToggles() {
     val c = Avx.c
     val prefs = Prefs(androidx.compose.ui.platform.LocalContext.current)
     @Composable
-    fun round(label: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+    fun slider(label: String, right: Boolean, onToggle: () -> Unit, left: @Composable () -> Unit, rightContent: @Composable () -> Unit) {
+        val x by androidx.compose.animation.core.animateDpAsState(if (right) 30.dp else 2.dp, label = "thumb")
         Box(
-            Modifier.minimumInteractiveComponentSize().size(36.dp).clip(CircleShape).background(c.panel2)
-                .border(1.dp, c.line, CircleShape).clickable(onClickLabel = label, role = Role.Button, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) { content() }
+            Modifier.minimumInteractiveComponentSize().width(60.dp).height(32.dp).clip(RoundedCornerShape(50)).background(c.panel2)
+                .border(1.dp, c.line, RoundedCornerShape(50))
+                .toggleable(value = right, role = Role.Switch, onValueChange = { onToggle() })
+                .semantics { contentDescription = label },
+        ) {
+            Box(Modifier.offset(x = x, y = 2.dp).size(28.dp).clip(CircleShape).background(c.accentSoft).border(1.dp, c.accent.copy(alpha = 0.5f), CircleShape))
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { left() }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { rightContent() }
+            }
+        }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        round(if (Units.metric) "US units" else "Metric units", { Units.metric = !Units.metric; prefs.metric = Units.metric }) {
-            Text(Units.distUnit, style = AvxType.mono, fontSize = 12.sp, color = c.ink)
-        }
-        round(if (c.dark) "Light theme" else "Dark theme", {
-            val next = if (c.dark) "light" else "dark"
-            ThemeMode.choice = next; prefs.theme = next
-        }) {
-            Icon(if (c.dark) Icons.Filled.LightMode else Icons.Filled.DarkMode, null, Modifier.size(18.dp), tint = c.ink)
-        }
+        val metric = Units.metric
+        slider("Metric units", metric, { Units.metric = !metric; prefs.metric = !metric },
+            { Text("mi", style = AvxType.mono, fontSize = 11.sp, color = if (!metric) c.accent else c.mute) },
+            { Text("km", style = AvxType.mono, fontSize = 11.sp, color = if (metric) c.accent else c.mute) })
+        val dark = c.dark
+        slider("Dark theme", dark, { val next = if (dark) "light" else "dark"; ThemeMode.choice = next; prefs.theme = next },
+            { Icon(Icons.Filled.LightMode, null, Modifier.size(15.dp), tint = if (!dark) c.accent else c.mute) },
+            { Icon(Icons.Filled.DarkMode, null, Modifier.size(15.dp), tint = if (dark) c.accent else c.mute) })
     }
 }
 
