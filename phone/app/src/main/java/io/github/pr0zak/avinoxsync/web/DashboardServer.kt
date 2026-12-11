@@ -386,7 +386,6 @@ p{color:#f2b04c;font-size:14px;margin:10px 0 0}small{color:#9aa8a1;display:block
 <small>The passcode is in the app: Settings → Dashboard.</small></form></body></html>"""
 
     companion object {
-        const val PORT = 8642
         private const val COOKIE = "avx_session"
         private const val MAX_TRIES = 5
         private const val MAX_TRIES_ALL = 20

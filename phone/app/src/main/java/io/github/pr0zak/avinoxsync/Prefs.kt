@@ -24,6 +24,14 @@ class Prefs(context: Context) {
         get() = sp.getString("health_url", null) ?: sp.getString("myvitals_url", "") ?: ""
         set(v) = sp.edit().putString("health_url", v.trim().trimEnd('/')).remove("myvitals_url").apply()
 
+    /**
+     * A fixed port for the dashboard, 1024-65535 (Android lets an app use only ports from
+     * 1024 up); 0 = a random port on each start.
+     */
+    var dashboardPort: Int
+        get() = sp.getInt("dashboard_port", 0).takeIf { it in 1024..65535 } ?: 0
+        set(v) = sp.edit().putInt("dashboard_port", v).apply()
+
     /** The backup folder (a document-tree URI the user picked), "" = none. */
     var backupFolder: String
         get() = sp.getString("backup_folder", "") ?: ""
@@ -125,4 +133,9 @@ class Prefs(context: Context) {
     var lastUpdateCheck: Long
         get() = sp.getLong("last_update_check", 0L)
         set(v) = sp.edit().putLong("last_update_check", v).apply()
+
+    companion object {
+        /** Random ports come from here: above the well-known ones, below Linux's outgoing range (32768 up). */
+        val RANDOM_PORTS = 10000..32767
+    }
 }

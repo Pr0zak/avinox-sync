@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import io.github.pr0zak.avinoxsync.AppLog
+import io.github.pr0zak.avinoxsync.Prefs
 import io.github.pr0zak.avinoxsync.MainActivity
 import io.github.pr0zak.avinoxsync.R
 import java.net.Inet4Address
@@ -46,7 +47,8 @@ class DashboardService : Service() {
         if (server != null) return START_NOT_STICKY
         val wifi = wifiNetwork(this)
         // Foreground first: Android requires it soon after startForegroundService, even when we stop at once.
-        val note = notification(wifi?.let { "http://${it.second}:${DashboardServer.PORT}" } ?: "Starting…")
+        val fixed = Prefs(this).dashboardPort
+        val note = notification(if (wifi == null) "Starting…" else "Starting on ${wifi.second}…")
         // The specialUse type exists from Android 14; passing it earlier throws.
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIFICATION_ID, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -59,15 +61,31 @@ class DashboardService : Service() {
             return START_NOT_STICKY
         }
         val (network, ip) = wifi
-        val address = "http://$ip:${DashboardServer.PORT}"
-        try {
-            server = DashboardServer(applicationContext, ip, DashboardServer.PORT) { lastActivity = System.currentTimeMillis() }.also { it.start() }
-        } catch (e: Exception) {
+        // A fixed port is tried once; a random one up to five times, in case one is taken.
+        val rng = java.security.SecureRandom()
+        var port = 0
+        var lastError: Exception? = null
+        for (attempt in 0 until (if (fixed > 0) 1 else 5)) {
+            port = if (fixed > 0) fixed else Prefs.RANDOM_PORTS.first + rng.nextInt(Prefs.RANDOM_PORTS.count())
+            try {
+                server = DashboardServer(applicationContext, ip, port) { lastActivity = System.currentTimeMillis() }.also { it.start() }
+                lastError = null
+                break
+            } catch (e: Exception) {
+                lastError = e
+                server = null
+                if (generateSequence<Throwable>(e) { it.cause }.none { it is java.net.BindException }) break
+            }
+        }
+        lastError?.let { e ->
             AppLog.w("AvinoxWeb", "dashboard did not start", e)
-            status = "Could not start (${e.javaClass.simpleName})."
+            status = if (generateSequence<Throwable>(e) { it.cause }.any { it is java.net.BindException }) "Port $port is in use on this phone."
+                else "Could not start (${e.javaClass.simpleName})."
             stopSelf()
             return START_NOT_STICKY
         }
+        val address = "http://$ip:$port"
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, notification(address))
         running = address
         current = server
         status = null
@@ -145,10 +163,13 @@ class DashboardService : Service() {
         /** Why it stopped or did not start, when it did not stop on request. */
         var status by mutableStateOf<String?>(null)
 
-        /** Starts it, or says why not (not on Wi-Fi). */
-        fun start(context: Context) {
-            if (wifiNetwork(context) == null) { status = "Not on Wi-Fi."; return }
+        /** Starts it with a new passcode, or says why not (not on Wi-Fi). Returns the passcode, or null. */
+        fun start(context: Context): String? {
+            if (wifiNetwork(context) == null) { status = "Not on Wi-Fi."; return null }
+            // A new passcode on every start, so an old one stops working.
+            val code = DashboardServer.newPasscode(context)
             context.startForegroundService(Intent(context, DashboardService::class.java))
+            return code
         }
 
         @Volatile private var current: DashboardServer? = null

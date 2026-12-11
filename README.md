@@ -111,9 +111,13 @@ the bike's Bluetooth link.
 ## The dashboard on the phone
 
 Settings → Dashboard → **Start**. Open the address shown (for example
-`http://192.0.2.50:8642`) in a browser on the same Wi-Fi and enter the
+`http://192.0.2.50:18065`) in a browser on the same Wi-Fi and enter the
 passcode from the same screen. It stops after 60 minutes without use or when
 Wi-Fi drops.
+
+- Each start picks a new passcode and a random port (10000–32767). **Same
+  port every time** keeps one port instead, from 1024 to 65535. Android does
+  not let an app use ports below 1024, so 80 and 443 are not possible.
 
 - Only devices on that Wi-Fi can reach it; it never listens on mobile data
   or a VPN.
