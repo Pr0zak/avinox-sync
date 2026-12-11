@@ -486,7 +486,7 @@ function openDialEditor(id) {
       const a = SUSP_ADJ[cur], p = suspActive(), v = suspGet(suspState, cur), pv = p ? suspGet(p, cur) : null;
       const set = (x) => { suspState[a.side][a.key] = suspClamp(cur, x); saveSuspensionData(); draw(); };
       const group = a.out === "faster" ? "rebound" : "compression";
-      const title = `${a.side === "fork" ? "Fork" : "Shock"} ${group}${a.partner ? "" : ` (${a.short})`}`;
+      const title = `${a.side === "fork" ? "Fork" : "Shock"} ${group}${a.partner || a.short.toLowerCase() === group ? "" : ` (${a.short})`}`;
       let dialHtml = "";
       if (a.max == null || (a.partner && SUSP_ADJ[a.partner].max == null)) {
         dialHtml = "";
@@ -841,7 +841,7 @@ function renderSuspensionBody() {
 
   suspRoot.replaceChildren(
     el("div", { class: "susp-head" }, el("div", {}, el("p", { class: "note", style: "margin:0", text: `${SUSP_KIT.bike.name}: ${SUSP_KIT.fork.short} fork${SUSP_KIT.fork.id !== SUSP_KIT.bike.fork ? " (fitted)" : ""}, ${SUSP_KIT.shock.short} shock${SUSP_KIT.shock.id !== SUSP_KIT.bike.shock ? " (fitted)" : ""}. Clicks are counted out from fully closed. The bike is picked in the app.` }),
-      SUSP_KIT.bike.missing ? el("p", { class: "note", style: "margin:4px 0 0", text: `Not published: ${SUSP_KIT.bike.missing}` }) : null), pill),
+      SUSP_KIT.bike.missing ? el("p", { class: "note", style: "margin:4px 0 0", text: SUSP_KIT.bike.missing }) : null), pill),
     el("div", { class: "susp-grid" }, el("div", { class: "susp-col" }, fork, sag), el("div", { class: "susp-col" }, shock, rider, diag, aiCard)),
     el("p", { id: "susp-sync", class: `note susp-center ${suspSyncNote ? "warn" : ""}`, text: suspSyncNote || "Saved on the phone on each change" }),
   );

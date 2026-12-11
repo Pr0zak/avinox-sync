@@ -845,7 +845,7 @@ private fun BikeRow(kit: Kit, onClick: () -> Unit) {
             }
             Text("Change", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.accent)
         }
-        kit.bike.missing?.let { Text("Not published: $it", fontSize = 12.sp, color = c.ink2, modifier = Modifier.padding(top = 4.dp)) }
+        kit.bike.missing?.let { Text(it, fontSize = 12.sp, color = c.ink2, modifier = Modifier.padding(top = 4.dp)) }
     }
 }
 
@@ -869,7 +869,7 @@ private fun BikeSheet(catalog: Catalog, kit: Kit, onPick: (Kit) -> Unit) {
         }
     }
     SheetTitle("Your bike")
-    Text("Each bike, and each fork or shock fitted, keeps its own dials and profiles on this phone.", fontSize = 12.5.sp, color = c.ink2)
+    Text("Each bike and each fitted part keeps its own dials and profiles.", fontSize = 12.5.sp, color = c.ink2)
     Spacer(Modifier.height(10.dp))
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         catalog.bikes.forEach { b ->
@@ -1037,7 +1037,7 @@ private fun DialSheet(kit: Kit, adj: Adj, setup: Setup, active: Profile?, onSwit
     val part = if (adj.fork) "Fork" else "Shock"
     val group = if (adj.rebound) "rebound" else "compression"
     Text(
-        if (partner != null) "$part $group" else "$part $group (${adj.a.short})",
+        if (partner != null || adj.a.short.equals(group, ignoreCase = true)) "$part $group" else "$part $group (${adj.a.short})",
         style = AvxType.num(24, FontWeight.Bold), color = Avx.c.ink,
     )
     Text(adj.a.where, fontSize = 12.5.sp, color = Avx.c.ink2)
