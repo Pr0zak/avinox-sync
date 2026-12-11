@@ -110,18 +110,6 @@ fun Chip(text: String, color: Color, background: Color, modifier: Modifier = Mod
     }
 }
 
-/** Checking / On / Off / Not nearby. */
-@Composable
-fun StateChip(st: BikeBle.State?) {
-    val c = Avx.c
-    when {
-        st == null -> Chip("Checking", c.ink2, c.panel2)
-        st.reach == BikeBle.Reach.ON -> Chip("On", c.accent, c.accentSoft)
-        st.reach == BikeBle.Reach.OFF -> Chip("Off", c.warn, c.warn.copy(alpha = 0.14f))
-        else -> Chip("Not nearby", c.ink2, c.panel2)
-    }
-}
-
 /** A screen's title row: big condensed title, optional subtitle, something on the right. */
 @Composable
 fun AppHead(title: String, subtitle: String? = null, right: @Composable () -> Unit = {}) {

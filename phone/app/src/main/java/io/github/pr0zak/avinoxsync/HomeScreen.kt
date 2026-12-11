@@ -97,7 +97,7 @@ fun HomeScreen(
             AppHead("ZevoSync", name ?: "No paired bike") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     DisplayToggles()
-                    StateChip(m.state)
+                    BikeStatus(m)
                 }
             }
 

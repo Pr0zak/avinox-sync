@@ -66,7 +66,7 @@ fun BikeScreen(m: BikeModel, onSuspension: () -> Unit) {
             AppHead("Bike") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 DisplayToggles()
-                StateChip(m.state)
+                BikeStatus(m)
             }
         }
 
