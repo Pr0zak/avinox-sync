@@ -256,8 +256,8 @@ No ECDH/key exchange appeared on connect (the bond already existed).
   later found in `57/09`, above; the rest comes in the ride files.) Pedalling, shifting and assist changes on
   the stand produced no streaming data — the app was not recording a ride,
   and the bike seems to stream live telemetry only during one (the app writes
-  the ride `.proto` with exactly these fields). Capture 2: start a ride in
-  Avinox Ride, then single timed changes.
+  the ride `.proto` with exactly these fields). Captures 2 and 3 below
+  followed this up.
 
 Answered by the app: a second app on the same phone reuses Avinox Ride's
 bond and needs no handshake (above). Avinox Sync stays away while Avinox Ride

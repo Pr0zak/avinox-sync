@@ -118,10 +118,17 @@ object Archive {
                     if (++entries > MAX_ENTRIES) throw BadArchive("The file has more than $MAX_ENTRIES entries.")
                     val name = e.name
                     val wanted = !e.isDirectory && (name == "meta.json" || RAW_NAME.matches(name))
-                    if (!wanted) { zip.closeEntry(); continue }
-                    val bytes = readCapped(zip, MAX_ENTRY) ?: run { skipped++; null }
+                    // Every entry is read through here, even one that is skipped: closing an
+                    // entry unread would still inflate all of it, with no limit.
+                    if (!wanted) { total += discard(zip, MAX_TOTAL - total); zip.closeEntry(); continue }
+                    val bytes = readCapped(zip, MAX_ENTRY)
+                    if (bytes == null) {
+                        skipped++
+                        total += MAX_ENTRY + discard(zip, MAX_TOTAL - total - MAX_ENTRY)
+                        zip.closeEntry()
+                        continue
+                    }
                     zip.closeEntry()
-                    if (bytes == null) continue
                     total += bytes.size
                     if (total > MAX_TOTAL) throw BadArchive("The file holds more than 500 MB.")
                     if (name == "meta.json") {
@@ -157,7 +164,7 @@ object Archive {
     /** Applies settings read from a file (after the user confirmed). */
     fun applySettings(context: Context, s: Settings) {
         val prefs = Prefs(context)
-        s.suspensionJson?.let { prefs.suspensionJson = it; prefs.suspensionDirty = true }
+        s.suspensionJson?.let { prefs.suspensionJson = it }
         s.hrMax?.let { prefs.hrMax = it }
     }
 
@@ -165,9 +172,21 @@ object Archive {
         val o = runCatching { JSONObject(String(bytes, Charsets.UTF_8)) }.getOrNull() ?: return null
         if (o.optString("format") != FORMAT) return null
         val s = o.optJSONObject("settings") ?: return null
-        val susp = s.optJSONObject("suspension")?.takeIf { it.has("fork") && it.has("shock") }?.toString()
+        val susp = s.optJSONObject("suspension")?.takeIf { io.github.pr0zak.avinoxsync.isValidSuspension(it) }?.toString()
         val hr = if (s.has("hr_max")) s.optInt("hr_max", 0).takeIf { it in 100..250 } else null
         return Settings(susp, hr)
+    }
+
+    /** Reads and drops the rest of an entry; refuses the file when it runs past [budget] bytes. */
+    private fun discard(input: InputStream, budget: Long): Long {
+        val buf = ByteArray(64 * 1024)
+        var n = 0L
+        while (true) {
+            val r = input.read(buf)
+            if (r < 0) return n
+            n += r
+            if (n > budget) throw BadArchive("The file holds more than 500 MB.")
+        }
     }
 
     /** The entry's bytes, or null when it is larger than [cap] (read no further than the cap). */

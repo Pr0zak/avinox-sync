@@ -439,7 +439,7 @@ function batteryPerDist(all) {
 // Phone check-in: the value, a foot line and whether it is stale.
 function syncInfo(latest) {
   const s = latest.last_sync, full = latest.last_full_sync;
-  if (!s) return { value: "—", foot: "Phone has not checked in", stale: false };
+  if (!s) return { value: "—", foot: "Not synced yet", stale: false };
   const stale = Date.now() - new Date(s.at).getTime() > 2 * 86400e3;
   // Since app 0.4.0 most check-ins only look for Avinox Ride activity; a full
   // sync (rides copied over adb) runs after it, or every 6 hours. App 0.5.0+
@@ -1578,7 +1578,7 @@ async function render() {
   try {
     const { latest } = await loadAll();
     document.getElementById("sub").textContent = latest
-      ? latest.last_sync ? `Phone last checked in ${ago(latest.last_sync.at)}` : "Phone has not checked in"
+      ? latest.last_sync ? `Last synced ${ago(latest.last_sync.at)}` : "Not synced yet"
       : "No rides yet";
     const m = hash.match(/^#\/ride\/(\d+)/);
     if (m) await renderRide(m[1]);

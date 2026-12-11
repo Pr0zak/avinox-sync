@@ -42,12 +42,13 @@ The dashboard address and passcode shown are examples.
 
 ## What it does
 
-- **Home and Rides:** battery level and range estimate, the newest ride,
-  miles per week, and a ride list. Each ride has a map colored by speed,
+- **Home and Rides:** live status over Bluetooth (battery level, range
+  estimate, assist mode, temperatures, charging) and the max charge limit, the
+  newest ride, miles per week, and a ride list. Each ride has a map colored by speed,
   assist level, heart-rate zone, elevation or battery drain, synced charts,
   assist time and battery use per stretch.
-- **Bike:** live status over Bluetooth, power on and off, the max charge
-  limit, and two home-screen widgets.
+- **Bike:** drive unit odometer, the suspension setup, power on and off, and
+  two home-screen widgets.
 - **Suspension:** setup notes for the fork and shock, sag, profiles, and Ask AI
   for suggested changes (with an Anthropic API key).
 - **Dashboard:** the web dashboard, served by the phone to a browser on the
@@ -137,7 +138,7 @@ parser improves. The file format and the Bluetooth protocol notes are in
 
 | Path | What |
 |------|------|
-| `phone/` | The Android app (Kotlin, Jetpack Compose, Room, Ktor for the dashboard server). Ride file parser and stats in `ride/`, the ride store, backup and export in `store/`, the dashboard server in `web/`. |
+| `phone/` | The Android app (Kotlin, Jetpack Compose, Room, Ktor for the dashboard server). Under `app/src/main/java/io/github/pr0zak/avinoxsync/`: the ride file parser and stats in `ride/`, the ride store, backup and export in `store/`, the dashboard server in `web/`. |
 | `web/` | The dashboard's files (plain HTML and JS; uPlot and Leaflet vendored), bundled into the app at build time. |
 | [`research/ble/`](research/ble/README.md) | Tools for reading Bluetooth captures. |
 | [`docs/FINDINGS.md`](docs/FINDINGS.md) | Ride file format and Bluetooth protocol notes. |

@@ -28,6 +28,23 @@ class AppLogTest {
         assertTrue(out, out.contains("bike: 2 new rides, 12.5 km, Avinox Ride in use")) // ordinary text stays
     }
 
+    @Test fun removes_named_secrets_ipv6_and_file_serials() {
+        val text = """
+            api_key=abcdef0123456789 access_token: "zyxw9876543210" client_secret=Q1w2E3r4T5y6
+            Authorization: Basic dXNlcjpwYXNzd29yZA== github_pat_11ABCDEFG0123456789_abcdefghijklmnop
+            hosts 2001:db8::1 fd12:3456::1 2001:0000:1234:5678:0000:0000:0000:0001
+            ingest failed: cloud_ride_rec_1A2B3C4D5E6F_1077.proto
+            Connecting to AVINOX-AB-1234 and AVINOX Pro 2
+        """.trimIndent()
+        val out = AppLog.redact(text, emptyList())
+        for (gone in listOf("abcdef0123456789", "zyxw9876543210", "Q1w2E3r4T5y6", "dXNlcjpwYXNzd29yZA", "github_pat_11",
+                "2001:db8::1", "fd12:3456::1", "2001:0000:1234", "1A2B3C4D5E6F", "AB-1234", "Pro 2")) {
+            assertFalse(gone, out.contains(gone, ignoreCase = true))
+        }
+        assertTrue(out, out.contains("api_key=[removed]"))
+        assertTrue(out, out.contains("cloud_ride_rec_[serial]_1077.proto"))
+    }
+
     @Test fun times_become_relative_and_dates_go() {
         val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.ROOT)
         val now = fmt.parse("2026-12-10 16:20:00.000")!!.time

@@ -634,7 +634,7 @@ private fun Diagnostics() {
     }
     val go = { a: Int ->
         action = a
-        if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) run()
+        if (BikeBle.hasPermission(context)) run()
         else permission.launch(Manifest.permission.BLUETOOTH_CONNECT)
     }
     Panel {

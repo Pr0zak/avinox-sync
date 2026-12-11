@@ -38,19 +38,6 @@ interface RideDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertRaw(raw: RawFileRow)
 
-    @Query("SELECT * FROM raw_files WHERE uploaded_at IS NULL AND not_sent IS NULL ORDER BY received_at")
-    suspend fun notUploaded(): List<RawFileRow>
-
-    @Query("UPDATE raw_files SET not_sent = :why WHERE sha256 = :sha")
-    suspend fun markNotSent(sha: String, why: String)
-
-    /** Resend everything: after a server change or "Resend all rides". */
-    @Query("UPDATE raw_files SET uploaded_at = NULL, not_sent = NULL")
-    suspend fun clearUploads()
-
-    @Query("UPDATE raw_files SET uploaded_at = :at WHERE sha256 = :sha")
-    suspend fun markUploaded(sha: String, at: Long)
-
     @Query("SELECT value FROM meta WHERE `key` = :key")
     suspend fun meta(key: String): String?
 

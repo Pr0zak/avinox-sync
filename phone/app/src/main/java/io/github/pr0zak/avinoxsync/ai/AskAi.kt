@@ -257,7 +257,7 @@ How to tune:
         val lines = mutableListOf(
             "Rider weight with gear: ${v(setup, "weight_lbs")} lb. Riding style: ${v(setup, "style")}. Rear wheel: $wheel.",
             "Fork now: ${v(f, "psi")} psi, HSC ${v(f, "hsc")}/8, LSC ${v(f, "lsc")}/16, HSR ${v(f, "hsr")}/8, LSR ${v(f, "lsr")}/16.",
-            "Shock now: ${v(s, "psi")} psi, LSC ${v(s, "lsc")}/10, LSR ${v(s, "lsr")}/14, climb lever ${if (s.has("lever") && !s.isNull("lever")) s.getString("lever") else "OPEN"}.",
+            "Shock now: ${v(s, "psi")} psi, LSC ${v(s, "lsc")}/10, LSR ${v(s, "lsr")}/14, climb lever ${if (s.has("lever") && !s.isNull("lever")) v(s, "lever") else "OPEN"}.",
         )
         val sag = setup.optJSONObject("sag") ?: JSONObject()
         for ((side, stroke, label) in listOf(Triple("fork", FORK_TRAVEL_MM, "Fork"), Triple("shock", SHOCK_STROKE_MM, "Shock"))) {
@@ -265,8 +265,8 @@ How to tune:
             val mm = r.optDouble("mm")
             if (mm.isNaN() || mm <= 0) { lines += "$label sag: not measured."; continue }
             val pct = 100 * mm / stroke
-            val atPsi = if (r.has("psi") && !r.isNull("psi")) r.get("psi").toString() else "None"
-            val nowPsi = (if (side == "fork") f else s).let { if (it.has("psi") && !it.isNull("psi")) it.get("psi").toString() else null }
+            val atPsi = v(r, "psi")
+            val nowPsi = (if (side == "fork") f else s).let { v(it, "psi").takeIf { p -> p != "None" } }
             val stale = atPsi != "None" && nowPsi != null && atPsi != nowPsi
             val mmText = if (mm == Math.floor(mm)) mm.toLong().toString() else mm.toString()
             lines += "$label sag: $mmText mm of $stroke mm = ${"%.1f".format(java.util.Locale.ROOT, pct)}%, measured at $atPsi psi" +

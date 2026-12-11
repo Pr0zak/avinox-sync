@@ -47,10 +47,12 @@ object Updater {
     private const val MAX_APK = 200_000_000L
     private val VERSION = Regex("""^\d{1,4}\.\d{1,4}\.\d{1,4}$""")
 
-    /** A release download of this repo on github.com, with no ".." in it. */
+    /** A release download of this repo on github.com, with no "..", "%" or user info in it. */
     private fun isRepoDownload(u: String): Boolean {
         val uri = runCatching { java.net.URI(u).normalize() }.getOrNull() ?: return false
-        return uri.scheme == "https" && uri.host == "github.com" && uri.port == -1 && !u.contains("..") &&
+        // No "%": an encoded "%2e%2e" would pass the ".." check and still climb out of the path.
+        return uri.scheme == "https" && uri.host == "github.com" && uri.port == -1 && uri.userInfo == null &&
+            !u.contains("..") && !u.contains('%') &&
             (uri.path ?: "").startsWith("/$REPO/releases/download/")
     }
     private val TAG = Regex("""^app-v(\d+)\.(\d+)\.(\d+)$""")

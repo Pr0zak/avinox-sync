@@ -1,5 +1,6 @@
 package io.github.pr0zak.avinoxsync.web
 
+import kotlinx.coroutines.sync.withLock
 import android.content.Context
 import io.github.pr0zak.avinoxsync.AppLog
 import io.github.pr0zak.avinoxsync.BuildConfig
@@ -58,6 +59,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class DashboardServer(private val context: Context, private val host: String, val port: Int, private val onActivity: () -> Unit) {
     private val sessions = ConcurrentHashMap.newKeySet<String>()
+    private val loginLock = kotlinx.coroutines.sync.Mutex()
     private val failures = HashMap<String, Pair<Int, Long>>() // address -> (count, locked until); guarded by `this`
     private val recentFailures = ArrayDeque<Long>() // every wrong try, any address, last 15 minutes
     private var lockedUntilAll = 0L
@@ -178,6 +180,8 @@ class DashboardServer(private val context: Context, private val host: String, va
 
     /** The request body, or null when it has no length or is longer than [max] bytes. */
     private suspend fun body(call: ApplicationCall, max: Long): String? {
+        // A chunked body can run past any Content-Length it also claims: refuse it.
+        if (call.request.header(HttpHeaders.TransferEncoding) != null) return null
         val len = call.request.header(HttpHeaders.ContentLength)?.toLongOrNull() ?: return null
         if (len !in 0..max) return null
         return kotlinx.coroutines.withTimeoutOrNull(10_000) { call.receiveText() }
@@ -211,8 +215,25 @@ class DashboardServer(private val context: Context, private val host: String, va
         val raw = body(call, 1_000) ?: return call.respondText(loginPage("Refused."), ContentType.Text.Html, HttpStatusCode.PayloadTooLarge)
         val given = raw.parseUrlEncodedParameters()["passcode"].orEmpty().trim().uppercase()
         val code = passcode(context)
-        if (MessageDigest.isEqual(given.toByteArray(), code.toByteArray())) {
-            synchronized(this) { failures.remove(who) }
+        // Check the lock, compare and count the failure as one step, so many attempts sent
+        // at once cannot all pass the lock check before the first failure is counted.
+        val verdict: Pair<Boolean, Int> = loginLock.withLock {
+            val wait = lockedFor(who, System.currentTimeMillis())
+            when {
+                wait > 0 -> false to -1
+                MessageDigest.isEqual(given.toByteArray(), code.toByteArray()) -> {
+                    synchronized(this) { failures.remove(who) }
+                    true to 0
+                }
+                else -> false to failed(who, System.currentTimeMillis())
+            }
+        }
+        if (verdict.second == -1) {
+            val wait = lockedFor(who, System.currentTimeMillis())
+            call.respondText(loginPage("Too many wrong passcodes. Locked for ${wait / 60_000 + 1} min."), ContentType.Text.Html, HttpStatusCode.TooManyRequests)
+            return
+        }
+        if (verdict.first) {
             onActivity()
             val token = ByteArray(32).also { rng.nextBytes(it) }.joinToString("") { "%02x".format(it) }
             sessions += token
@@ -220,7 +241,7 @@ class DashboardServer(private val context: Context, private val host: String, va
             AppLog.i("AvinoxWeb", "signed in")
             call.respondRedirect("/")
         } else {
-            val n = failed(who, now)
+            val n = verdict.second
             AppLog.w("AvinoxWeb", "wrong passcode ($n)")
             delay(1_000L * n.coerceAtMost(5))
             call.respondText(loginPage("Wrong passcode."), ContentType.Text.Html, HttpStatusCode.Unauthorized)
@@ -330,7 +351,7 @@ class DashboardServer(private val context: Context, private val host: String, va
         val o = saved ?: d
         if (o.optJSONArray("profiles") == null) o.put("profiles", d.getJSONArray("profiles"))
         if (o.optString("active_profile").isBlank() && o.getJSONArray("profiles").length() > 0) {
-            o.put("active_profile", o.getJSONArray("profiles").getJSONObject(0).getString("name"))
+            o.getJSONArray("profiles").optJSONObject(0)?.optString("name")?.let { o.put("active_profile", it) }
         }
         return o
     }
@@ -341,9 +362,9 @@ class DashboardServer(private val context: Context, private val host: String, va
         if (!payload.has("sag") && existing.optJSONObject("sag") != null) payload.put("sag", existing.getJSONObject("sag"))
         require(payload.optJSONObject("fork") != null && payload.optJSONObject("shock") != null) { "Missing fork or shock." }
         require(payload.optJSONArray("profiles") != null) { "Profiles must be a list." }
+        require(io.github.pr0zak.avinoxsync.isValidSuspension(payload)) { "The setup is not valid." }
         val prefs = Prefs(context)
         prefs.suspensionJson = payload.toString()
-        prefs.suspensionDirty = true
         return payload
     }
 
@@ -379,7 +400,7 @@ p{color:#f2b04c;font-size:14px;margin:10px 0 0}small{color:#9aa8a1;display:block
 
         fun newPasscode(context: Context): String {
             val r = SecureRandom()
-            val code = "%06d".format(r.nextInt(1_000_000))
+            val code = String.format(java.util.Locale.ROOT, "%06d", r.nextInt(1_000_000))
             SecretStore(context).put(SecretStore.DASHBOARD_PASSCODE, code)
             return code
         }

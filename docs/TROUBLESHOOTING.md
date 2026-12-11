@@ -60,13 +60,15 @@ sending anything. Bike on, Avinox Ride closed.
   Notifications on.
   Rides stored on the bike: 1000 … 1077 (reply …)
   Ride 1077: <start> → <end> (130 bytes)
+  Disconnected.
   ```
 
   `p=` is the characteristic's Bluetooth property flags (16 = notify,
   12 = write and write without response).
 
-- **Download 2 newest**: downloads the two newest rides into memory and
-  reports their size and download time. Nothing is stored.
+- **Download 2 newest**: downloads the two newest rides and reports their
+  size and download time. The files are kept in the app's own storage for
+  inspection; they are not added to the ride list.
 
 If either test stops early, the last line it printed shows where.
 

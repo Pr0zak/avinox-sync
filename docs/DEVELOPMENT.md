@@ -14,6 +14,7 @@ Push a tag `app-vX.Y.Z` that matches `phone/VERSION`. `release.yml` checks the
 tag, builds the signed APK and publishes a GitHub release, which the app's
 updater reads. The signing key is in `phone/keystores/` (git-ignored) and in
 the `AVINOX_KEYSTORE_B64`, `AVINOX_STORE_PASSWORD`, `AVINOX_KEY_ALIAS` and
-`AVINOX_KEY_PASSWORD` Actions secrets. A fork needs its own key and its own
-`applicationId`.
+`AVINOX_KEY_PASSWORD` Actions secrets. A fork needs its own key, its own
+`applicationId`, and its own repository in `Updater.REPO` (`Updater.kt`), or
+its updater offers this repository's releases.
 

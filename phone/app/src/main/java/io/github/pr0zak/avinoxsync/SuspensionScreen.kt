@@ -395,16 +395,30 @@ data class SuspensionSummary(
     val forkLscMax: Int,
 )
 
+/**
+ * A setup that is safe to keep: fork and shock are objects, profiles (when present) is a list
+ * of objects, and the whole is under 64 KB. Imports and the dashboard check this before saving,
+ * so a bad file cannot leave a setup that fails on every start.
+ */
+fun isValidSuspension(o: JSONObject): Boolean {
+    if (o.optJSONObject("fork") == null || o.optJSONObject("shock") == null) return false
+    if (o.has("profiles")) {
+        val a = o.optJSONArray("profiles") ?: return false
+        if ((0 until a.length()).any { a.optJSONObject(it) == null }) return false
+    }
+    return o.toString().length <= 64 * 1024
+}
+
 /** The setup kept on this phone, summarized for Home and the Bike tab; null before the first save. */
 suspend fun fetchSuspensionSummary(prefs: Prefs): SuspensionSummary? = withContext(Dispatchers.IO) {
     val obj = prefs.suspensionJson.takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
         ?: return@withContext null
     val setup = parseSetup(obj)
     val arr = obj.optJSONArray("profiles")
-    val profiles = if (arr != null && arr.length() > 0) (0 until arr.length()).map { i ->
-        val p = arr.getJSONObject(i)
+    val profiles = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
+        val p = arr?.optJSONObject(i) ?: return@mapNotNull null
         Profile(p.optString("name", "Profile ${i + 1}"), parseSetup(p))
-    } else DEFAULT_PROFILES
+    }.ifEmpty { DEFAULT_PROFILES }
     val act = obj.optString("active_profile", "")
     val activeName = when {
         act.isBlank() -> profiles.first().name
@@ -466,12 +480,11 @@ fun SuspensionScreen(onBack: () -> Unit) {
         setup = parseSetup(obj)
         sag = parseSag(obj.optJSONObject("sag"))
         val arr = obj.optJSONArray("profiles")
-        if (arr != null && arr.length() > 0) {
-            profiles = (0 until arr.length()).map { i ->
-                val p = arr.getJSONObject(i)
-                Profile(p.optString("name", "Profile ${i + 1}"), parseSetup(p))
-            }
+        val read = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
+            val p = arr?.optJSONObject(i) ?: return@mapNotNull null
+            Profile(p.optString("name", "Profile ${i + 1}"), parseSetup(p))
         }
+        if (read.isNotEmpty()) profiles = read
         val act = obj.optString("active_profile", "")
         activeName = when {
             act.isBlank() -> profiles.first().name

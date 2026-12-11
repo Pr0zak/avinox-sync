@@ -36,7 +36,7 @@ object BikeSync {
     private suspend fun runLocked(context: Context, manual: Boolean, onStatus: ((String) -> Unit)?): SyncResult? {
         val prefs = Prefs(context)
         if (!prefs.bikeDownloads) return null
-        if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+        if (!BikeBle.hasPermission(context)) {
             prefs.lastBikeSyncAt = System.currentTimeMillis()
             prefs.lastBikeResult = "Bluetooth permission needed"
             return SyncResult("bike: Bluetooth permission needed")

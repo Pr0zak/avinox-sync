@@ -46,8 +46,13 @@ class DashboardService : Service() {
         if (server != null) return START_NOT_STICKY
         val wifi = wifiNetwork(this)
         // Foreground first: Android requires it soon after startForegroundService, even when we stop at once.
-        startForeground(NOTIFICATION_ID, notification(wifi?.let { "http://${it.second}:${DashboardServer.PORT}" } ?: "Starting…"),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        val note = notification(wifi?.let { "http://${it.second}:${DashboardServer.PORT}" } ?: "Starting…")
+        // The specialUse type exists from Android 14; passing it earlier throws.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIFICATION_ID, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIFICATION_ID, note)
+        }
         if (wifi == null) {
             status = "Not on Wi-Fi."
             stopSelf()

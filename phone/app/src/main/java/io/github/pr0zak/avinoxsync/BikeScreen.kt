@@ -132,7 +132,7 @@ private fun SuspensionCard(s: SuspensionSummary?, onOpen: () -> Unit) {
                 }
             }
         } else {
-            Text("The saved setup could not be loaded from the server.", fontSize = 12.sp, color = c.ink2, modifier = Modifier.padding(top = 6.dp))
+            Text("No setup saved yet.", fontSize = 12.sp, color = c.ink2, modifier = Modifier.padding(top = 6.dp))
         }
         Text("Open dial setup →", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.accent, modifier = Modifier.padding(top = 8.dp))
     }

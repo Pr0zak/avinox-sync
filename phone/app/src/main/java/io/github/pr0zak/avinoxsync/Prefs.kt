@@ -96,11 +96,6 @@ class Prefs(context: Context) {
         get() = sp.getString("suspension_json", "") ?: ""
         set(v) { sp.edit().putString("suspension_json", v).commit() } // commit: an edit must survive a kill
 
-    /** True while suspensionJson holds edits the server has not received yet. */
-    var suspensionDirty: Boolean
-        get() = sp.getBoolean("suspension_dirty", false)
-        set(v) { sp.edit().putBoolean("suspension_dirty", v).commit() }
-
     /** When the last sync finished (epoch ms), 0 = never. */
     var lastSyncAt: Long
         get() = sp.getLong("last_sync_at", 0L)

@@ -65,7 +65,7 @@ class BikeModel internal constructor(
     internal var watchKey by mutableIntStateOf(0)
     internal var requestBt: () -> Unit = {}
 
-    fun hasBt() = context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+    fun hasBt() = BikeBle.hasPermission(context)
 
     val reach: BikeBle.Reach? get() = state?.reach
     val isSyncing: Boolean get() = busy.let { it != null && !it.startsWith("Powering") && !it.startsWith("Setting") }

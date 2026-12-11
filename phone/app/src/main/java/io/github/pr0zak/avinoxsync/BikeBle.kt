@@ -279,6 +279,16 @@ object BikeBle {
 
     /** The bonded bike: the bonded device whose name starts with "AVINOX". */
     @SuppressLint("MissingPermission")
+    /**
+     * Bluetooth access: BLUETOOTH_CONNECT on Android 12 and later. Android 11 has no such
+     * permission (checking it always says denied); there the install-time BLUETOOTH
+     * permission in the manifest covers connecting to a bonded device.
+     */
+    fun hasPermission(context: Context): Boolean =
+        android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S ||
+            context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+
     fun bondedBike(context: Context): BluetoothDevice? {
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return null
         return adapter.bondedDevices.firstOrNull { (it.name ?: "").uppercase().startsWith("AVINOX") }

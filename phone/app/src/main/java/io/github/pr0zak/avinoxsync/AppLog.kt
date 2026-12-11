@@ -111,12 +111,16 @@ object AppLog {
         t = t.replace(Regex("""(?i)\bhttps?://[^\s"']+"""), "[address]")
         t = t.replace(Regex("""[\w.+-]+@[\w-]+\.[\w.]+"""), "[email]")
         t = t.replace(Regex("""(?i)\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b"""), "[bt-address]")
-        t = t.replace(Regex("""(?i)\bAVINOX[\s_-]*(?=[0-9a-z]*\d)[0-9a-z]{3,}\b"""), "AVINOX [bike]")
-        t = t.replace(Regex("""\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{10,20}\b"""), "[serial]")
+        t = t.replace(Regex("""(?i)\bAVINOX[\s_-]*(?=[0-9a-z_ -]*\d)[0-9a-z]+(?:[_ -][0-9a-z]+)*\b"""), "AVINOX [bike]")
+        // Also between underscores, as in a ride file name (cloud_ride_rec_<serial>_<n>.proto).
+        t = t.replace(Regex("""(?<![A-Za-z0-9])(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{10,20}(?![A-Za-z0-9])"""), "[serial]")
         t = t.replace(Regex("""sk-ant-[A-Za-z0-9_\-]+"""), "[key]")
-        t = t.replace(Regex("""(?i)\b(gh[pousr]_[A-Za-z0-9]{20,})"""), "[key]")
-        t = t.replace(Regex("""(?i)\b(bearer|token|key|secret|password|passwd|cookie|authorization)(["']?\s*[=:]?\s*["']?)[A-Za-z0-9._~+/=\-]{8,}"""), "$1$2[removed]")
-        t = t.replace(Regex("""(?i)(?<![\w:])(?=[0-9a-f:]*[a-f])(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}(?![\w:])|(?<![\w:])[0-9a-f]{0,4}::[0-9a-f:]*[0-9a-f](?![\w:])"""), "[ip]")
+        t = t.replace(Regex("""(?i)\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})"""), "[key]")
+        // Names may carry a prefix or suffix (api_key, access_token, client_secret); "Basic" and
+        // "Bearer" schemes after authorization are kept and only the credential goes.
+        t = t.replace(Regex("""(?i)([a-z0-9]*_?(?:bearer|token|key|secret|password|passwd|cookie|authorization)(?:_[a-z0-9]+)?)(["']?\s*[=:]?\s*["']?(?:(?:basic|bearer)\s+)?)[A-Za-z0-9._~+/=\-]{8,}"""), "$1$2[removed]")
+        // IPv6: full (eight groups) or compressed ("::" anywhere), digits-only groups included.
+        t = t.replace(Regex("""(?i)(?<![\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){0,6}[0-9a-f]{0,4}::(?:[0-9a-f]{1,4}:){0,6}[0-9a-f]{1,4})(?![\w:])"""), "[ip]")
         t = t.replace(Regex("""\b(?:\d{1,3}\.){3}\d{1,3}\b"""), "[ip]")
         t = t.replace(Regex("""(?i)\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:lan|local|home|internal|localdomain|home\.arpa)\b"""), "[host]")
         t = t.replace(Regex("""-?\d{1,3}\.\d{3,}"""), "[pos]")

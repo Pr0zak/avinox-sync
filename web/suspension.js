@@ -749,7 +749,7 @@ function renderSuspensionBody() {
     el("div", { class: "susp-chips" }, ...SUSP_FEELS.map((f) => el("button", { type: "button", class: "susp-chip", text: f,
       onclick: () => { ai.feel = f; renderSuspensionBody(); } }))),
     ta,
-    el("div", { class: "susp-row" }, el("span", { class: "note sp", text: aiOff ? "Off until a key is added below." : "Uses the sag readings and current dials." }), askBtn),
+    el("div", { class: "susp-row" }, el("span", { class: "note sp", text: aiOff ? "Off until a key is added in the app." : "Uses the sag readings and current dials." }), askBtn),
     result,
     suspKeyRow(ai));
 
