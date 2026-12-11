@@ -1,5 +1,6 @@
 package io.github.pr0zak.avinoxsync
 
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.semantics.contentDescription
@@ -251,6 +252,8 @@ private fun Cells(pct: Int?, color: Color, charging: Boolean, limit: Int?, modif
     val fill = if (still) 1f else fillA.value
     val glowA = loop.animateFloat(0.4f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "cellglow")
     val glow = if (still) 0.7f else glowA.value
+    val zapA = loop.animateFloat(0f, 1000f, infiniteRepeatable(tween(100_000, easing = LinearEasing)), label = "zap")
+    val zap = (zapA.value * 1.2f).toInt()  // a new arc about every 80 ms
     val ink = c.ink
     val spoken = buildString {
         append(if (pct != null) "Battery $pct%" else "Battery not known")
@@ -281,12 +284,30 @@ private fun Cells(pct: Int?, color: Color, charging: Boolean, limit: Int?, modif
                 val upTo = shown + (target - shown) * fill
                 val g = ((upTo - lo) * 10f).coerceIn(0f, 1f)
                 if (g > f) drawRoundRect(c.you.copy(alpha = 0.35f * (1f - fill * 0.5f)), Offset(x + w * f, 0f), Size(w * (g - f), size.height), r)
-                // A blue bolt in each cell still to charge, lit as the sweep passes it.
-                val mid = lo + 0.05f
-                if (f < 0.5f && mid <= target + 0.001f) {
-                    val lit = if (upTo >= mid) 1f else 0.35f
-                    bolt(Offset(x + w / 2f, size.height / 2f), size.height * 0.78f, c.you.copy(alpha = lit))
+            }
+        }
+        if (charging && !still) {
+            // Lightning: a blue zig-zag arc from the level to the sweep's head, redrawn a few
+            // times a second so it flickers and moves.
+            fun xOf(v: Float): Float {
+                val cell = (v * 10f).coerceIn(0f, 10f)
+                val i = cell.toInt().coerceAtMost(9)
+                return i * (w + gap) + w * (cell - i)
+            }
+            val x0 = xOf(shown); val x1 = xOf(shown + (target - shown) * fill)
+            if (x1 - x0 > 4.dp.toPx()) {
+                val rnd = java.util.Random(zap.toLong() * 7919L)
+                val step = 5.dp.toPx()
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(x0, size.height / 2f)
+                    var x = x0
+                    while (x < x1) {
+                        x = (x + step * (0.6f + rnd.nextFloat() * 0.8f)).coerceAtMost(x1)
+                        lineTo(x, size.height * (0.15f + rnd.nextFloat() * 0.7f))
+                    }
                 }
+                drawPath(path, c.you.copy(alpha = 0.35f), style = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                drawPath(path, lerp(c.you, Color.White, 0.45f), style = Stroke(1.4.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
             }
         }
         if (limit != null) {
@@ -296,21 +317,6 @@ private fun Cells(pct: Int?, color: Color, charging: Boolean, limit: Int?, modif
             drawLine(ink, Offset(x, -2.dp.toPx()), Offset(x, size.height + 2.dp.toPx()), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
         }
     }
-}
-
-/** A small lightning bolt centred on [center], [h] tall. */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.bolt(center: Offset, h: Float, color: Color) {
-    val w = h * 0.62f
-    val p = androidx.compose.ui.graphics.Path().apply {
-        moveTo(center.x + w * 0.12f, center.y - h / 2f)
-        lineTo(center.x - w * 0.45f, center.y + h * 0.08f)
-        lineTo(center.x - w * 0.02f, center.y + h * 0.08f)
-        lineTo(center.x - w * 0.14f, center.y + h / 2f)
-        lineTo(center.x + w * 0.45f, center.y - h * 0.1f)
-        lineTo(center.x + w * 0.02f, center.y - h * 0.1f)
-        close()
-    }
-    drawPath(p, color)
 }
 
 @Composable
