@@ -69,7 +69,7 @@ Avinox Sync is not on Google Play; it installs from an APK file (Android 11
 or newer).
 
 1. On the phone, open the newest `app-v*`
-   [release](https://github.com/Pr0zak/avinox/releases) and download
+   [release](https://github.com/Pr0zak/avinox-sync/releases) and download
    `avinox-sync-<version>.apk`.
 2. Open the downloaded file (from the browser's downloads or the Files app).
 3. Android says the browser (or Files) is not allowed to install unknown

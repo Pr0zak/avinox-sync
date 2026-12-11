@@ -41,7 +41,7 @@ object Updater {
     }
 
     /** The GitHub repo the releases come from. */
-    const val REPO = "Pr0zak/avinox"
+    const val REPO = "Pr0zak/avinox-sync"
     private const val CACHE_MS = 3 * 3_600_000L
     private const val ERROR_CACHE_MS = 5 * 60_000L
     private const val MAX_APK = 200_000_000L
