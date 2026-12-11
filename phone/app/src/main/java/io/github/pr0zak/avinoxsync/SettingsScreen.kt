@@ -255,8 +255,13 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
             // ---- the dashboard served from this phone
             Section(Icons.Filled.Language, "Dashboard") {
                 val running = io.github.pr0zak.avinoxsync.web.DashboardService.running
-                if (running == null) StatusLine(ok = false, neutral = true, text = "Off")
-                else Row(verticalAlignment = Alignment.CenterVertically) {
+                ToggleRow("Dashboard on Wi-Fi", if (running == null) "Off" else "On", running != null) { on ->
+                    if (on) {
+                        io.github.pr0zak.avinoxsync.web.DashboardService.status = null
+                        io.github.pr0zak.avinoxsync.web.DashboardService.start(context)?.let { dashCode = it }
+                    } else io.github.pr0zak.avinoxsync.web.DashboardService.stop(context)
+                }
+                if (running != null) Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.CheckCircle, null, Modifier.size(20.dp), tint = Avx.c.good)
                     Spacer(Modifier.width(8.dp))
                     // Tap opens the dashboard in this phone's browser.
@@ -270,13 +275,13 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                         Icon(Icons.Filled.ContentCopy, "Copy the address", Modifier.size(20.dp))
                     }
                 }
-                Hint("Same Wi-Fi only, unencrypted. Stops after 60 min idle. A new passcode on each start.")
+                Hint("Same Wi-Fi only, unencrypted. Turns off after 60 min idle. A new passcode each time it turns on.")
                 io.github.pr0zak.avinoxsync.web.DashboardService.status?.let { Hint(it) }
                 if (running != null) {
                     val visit = io.github.pr0zak.avinoxsync.web.DashboardService.lastVisit
                     val ownIp = running.removePrefix("http://").substringBefore(':')
                     Hint(visit?.let { v -> "Last visit from ${v.address}${if (v.address == ownIp) " (this phone)" else ""} at ${Units.time(v.at)}" }
-                        ?: "No visits since it started")
+                        ?: "No visits since it turned on")
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -293,7 +298,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                     Text("Same port every time", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     Switch(checked = fixedPort, onCheckedChange = { on ->
                         fixedPort = on
-                        if (!on) { prefs.dashboardPort = 0; dashNote = if (running != null) "Random port from the next start." else null }
+                        if (!on) { prefs.dashboardPort = 0; dashNote = if (running != null) "A random port from the next time it turns on." else null }
                     })
                 }
                 if (fixedPort) {
@@ -308,20 +313,15 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                         val wanted = portText.toIntOrNull()
                         TextButton(enabled = wanted != null && wanted in 1024..65535 && wanted != prefs.dashboardPort, onClick = {
                             prefs.dashboardPort = wanted!!
-                            dashNote = if (running != null) "Port $wanted saved. Used from the next start." else "Port $wanted saved."
+                            dashNote = if (running != null) "Port $wanted saved. Used from the next time it turns on." else "Port $wanted saved."
                             portSaves++
                         }) { Text("Save") }
                     }
                     Hint(if (portText.toIntOrNull()?.let { it in 1024..65535 } == true) "From 1024 to 65535. Android apps cannot use lower ports, such as 80 or 443."
                         else "Not a port from 1024 to 65535.")
-                } else Hint("A random port on each start, shown in the address above.")
+                } else Hint("A random port each time it turns on, shown in the address above.")
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (running == null) Button(onClick = {
-                        io.github.pr0zak.avinoxsync.web.DashboardService.status = null
-                        io.github.pr0zak.avinoxsync.web.DashboardService.start(context)?.let { dashCode = it }
-                    }) { Text("Start") }
-                    else OutlinedButton(onClick = { io.github.pr0zak.avinoxsync.web.DashboardService.stop(context) }) { Text("Stop") }
                     TextButton(onClick = {
                         dashCode = io.github.pr0zak.avinoxsync.web.DashboardServer.newPasscode(context)
                         io.github.pr0zak.avinoxsync.web.DashboardService.dropSessions() // every browser signs in again
