@@ -21,7 +21,11 @@ folder, Google Drive included.
 > from the makers' published settings ([docs/BIKES.md](docs/BIKES.md)); only the
 > PL Carbon Pro's have been checked on a real bike.
 
-<p align="center"><img src="docs/screenshots/phone-tour.gif" width="270" alt="Home, then the suspension setup: the inner compression knob turned two clicks out and back"></p>
+| Suspension dials | A ride | Bike and parts |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/phone-tour.gif" width="240" alt="Home, then the suspension setup: the inner compression knob turned two clicks out and back"> | <img src="docs/screenshots/phone-ride.gif" width="240" alt="A ride: dragging along the power chart, the readout above shows each value at that moment"> | <img src="docs/screenshots/phone-picker.gif" width="240" alt="Choosing the bike and the fitted fork and shock"> |
+| **Units and theme** | **Bike status** | |
+| <img src="docs/screenshots/phone-display.gif" width="240" alt="Switching between miles and kilometres from the header"> | <img src="docs/screenshots/phone-status.gif" width="240" alt="Tapping the bike icon opens its status sheet with Sync now and Power on"> | |
 
 | Home | Rides | Ride | Bike | Suspension | Settings |
 |------|-------|------|------|------------|----------|
