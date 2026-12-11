@@ -24,8 +24,8 @@ folder, Google Drive included.
 | Suspension dials | A ride | Bike and parts |
 |:---:|:---:|:---:|
 | <img src="docs/screenshots/phone-tour.gif" width="240" alt="Home, then the suspension setup: the inner compression knob turned two clicks out and back"> | <img src="docs/screenshots/phone-ride.gif" width="240" alt="A ride: dragging along the power chart, the readout above shows each value at that moment"> | <img src="docs/screenshots/phone-picker.gif" width="240" alt="Choosing the bike and the fitted fork and shock"> |
-| **Units and theme** | **Bike status** | |
-| <img src="docs/screenshots/phone-display.gif" width="240" alt="Switching between miles and kilometres from the header"> | <img src="docs/screenshots/phone-status.gif" width="240" alt="Tapping the bike icon opens its status sheet with Sync now and Power on"> | |
+| **Units and theme** | **Bike status** | **Charging** |
+| <img src="docs/screenshots/phone-display.gif" width="240" alt="Switching between miles and kilometres from the header"> | <img src="docs/screenshots/phone-status.gif" width="240" alt="Tapping the bike icon opens its status sheet with Sync now and Power on"> | <img src="docs/screenshots/phone-charging.gif" width="240" alt="The battery card glowing while the bike charges to its 80% limit, then holding at max charge"> |
 
 | Home | Rides | Ride | Bike | Suspension | Settings |
 |------|-------|------|------|------------|----------|
