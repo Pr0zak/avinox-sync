@@ -16,8 +16,12 @@ folder, Google Drive included.
 > and are used here only to say which bikes this works with.
 >
 > Tested only on an **Amflow PL Carbon Pro** (DJI Avinox drive unit) and
-> Android 17. Other Avinox bikes may record or report data differently, and the
-> suspension page is set up for a FOX 36 GRIP X2 fork and a FOX Float X shock.
+> Android 17. Other Avinox bikes may record or report data differently. The
+> suspension page covers the six Amflow builds and a few swap forks and shocks,
+> from the makers' published settings ([docs/BIKES.md](docs/BIKES.md)); only the
+> PL Carbon Pro's have been checked on a real bike.
+
+<p align="center"><img src="docs/screenshots/phone-tour.gif" width="270" alt="Home, then the suspension setup: the inner compression knob turned two clicks out and back"></p>
 
 | Home | Rides | Ride | Bike | Suspension | Settings |
 |------|-------|------|------|------------|----------|
