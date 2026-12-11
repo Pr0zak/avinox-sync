@@ -558,10 +558,6 @@ function openDialEditor(id) {
         if (hadFocus) queueMicrotask(() => dial.focus());
       }
 
-      let hint;
-      if (pv == null) hint = suspHint(`↻ in: ${a.in} · ↺ out: ${a.out}`, false);
-      else if (v === pv) hint = suspHint("Matches the profile", true);
-      else { const n = Math.abs(v - pv); hint = suspHint(`${n} ${n === 1 ? "click" : "clicks"} ${pv < v ? "clockwise" : "counter-clockwise"} to match: ${pv}`, false); }
 
       box.replaceChildren(
         el("div", { class: "susp-modal-head" }, el("div", {}, el("h2", { text: title }), el("p", { class: "note", text: a.where })),
@@ -578,9 +574,9 @@ function openDialEditor(id) {
           el("button", { type: "button", class: "susp-step", onclick: () => set(v < 0 ? 0 : v - 1) }, el("b", { text: "↻ 1 click in" }), el("small", { text: a.in })),
           el("div", { class: "susp-count" }, el("b", { text: suspShow(v) }), el("small", { text: v < 0 ? "not set" : a.max != null ? `of ${a.max} out` : "clicks out" })),
           el("button", { type: "button", class: "susp-step", onclick: () => set(v < 0 ? 0 : v + 1) }, el("b", { text: "1 click out ↺" }), el("small", { text: a.out }))),
-        hint,
         el("div", { class: "susp-actions" },
-          el("button", { type: "button", class: "susp-btn ghost", disabled: pv == null || pv === v, text: pv != null ? `Reset to ${pv}` : "Reset", onclick: () => set(pv) }),
+          el("button", { type: "button", class: "susp-btn ghost", disabled: pv == null || pv === v,
+            text: pv == null ? "Reset" : `Reset to ${pv}${pv === v || v < 0 ? "" : ` · ${Math.abs(v - pv)} ${pv < v ? "↻" : "↺"}`}`, onclick: () => set(pv) }),
           el("button", { type: "button", class: "susp-btn", text: "Done", onclick: close })),
       );
     };
@@ -604,10 +600,9 @@ function openAirEditor(side) {
           el("button", { type: "button", class: "susp-step", onclick: () => set(v + step) }, el("b", { text: `+ ${step}` }), el("small", { text: "firmer" }))),
         el("p", { text: `Target sag ${g.target}%, about ${(sagMm / 25.4).toFixed(2)}" (${Math.round(sagMm)} mm) of ${g.what}.` }),
         el("p", { class: "note", text: "After adding air, compress it about 25% of travel 10 times to equalize the chambers, then check again." }),
-        pv == null ? null : v === pv ? suspHint("Matches the profile", true)
-          : suspHint(`${pv > v ? "Add" : "Let out"} ${Math.abs(pv - v)} psi to match: ${pv}`, false),
         el("div", { class: "susp-actions" },
-          el("button", { type: "button", class: "susp-btn ghost", disabled: pv == null || pv === v, text: pv != null ? `Reset to ${pv}` : "Reset", onclick: () => set(pv) }),
+          el("button", { type: "button", class: "susp-btn ghost", disabled: pv == null || pv === v,
+            text: pv == null ? "Reset" : `Reset to ${pv}${pv === v ? "" : ` · ${pv > v ? "+" : "−"}${Math.abs(pv - v)}`}`, onclick: () => set(pv) }),
           el("button", { type: "button", class: "susp-btn", text: "Done", onclick: close })),
       );
     };

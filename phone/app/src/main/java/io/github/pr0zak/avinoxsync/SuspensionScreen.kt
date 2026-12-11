@@ -1076,18 +1076,11 @@ private fun DialSheet(kit: Kit, adj: Adj, setup: Setup, active: Profile?, onSwit
         }
         StepButton("1 click out ↺", adj.a.outWord, Modifier.weight(1f)) { onChange(adj, if (v < 0) 0 else v + 1) }
     }
-    Spacer(Modifier.height(12.dp))
-    if (active == null || pv == null) {
-        TurnHint("↻ in: ${adj.a.inWord} · ↺ out: ${adj.a.outWord}", ok = false)
-    } else if (v == pv) {
-        TurnHint("Matches the profile", ok = true)
-    } else {
-        val n = kotlin.math.abs(v - pv)
-        val dir = if (pv < v) "clockwise" else "counter-clockwise"
-        TurnHint("$n ${if (n == 1) "click" else "clicks"} $dir to match: $pv", ok = false)
-    }
-    Spacer(Modifier.height(12.dp))
-    SheetButtons(if (pv != null) "Reset to $pv" else "Reset", pv != null && pv != v, { pv?.let { onChange(adj, it) } }, "Done", onDone)
+    Spacer(Modifier.height(16.dp))
+    // The way back to the profile is on the Reset button: the value, and the clicks and
+    // direction (↻ clockwise, ↺ counter-clockwise) when the dial is off it.
+    val back = if (pv == null || pv == v || v < 0) "" else " · ${kotlin.math.abs(v - pv)} ${if (pv < v) "↻" else "↺"}"
+    SheetButtons(if (pv != null) "Reset to $pv$back" else "Reset", pv != null && pv != v, { pv?.let { onChange(adj, it) } }, "Done", onDone)
 }
 
 @Composable
@@ -1118,14 +1111,9 @@ private fun AirSheet(kit: Kit, fork: Boolean, setup: Setup, active: Profile?, on
         "After adding air, compress it about 25% of travel 10 times to equalize the chambers, then check again.",
         fontSize = 12.5.sp, color = Avx.c.ink2,
     )
-    Spacer(Modifier.height(12.dp))
-    when {
-        active == null || pv == null -> {}
-        v == pv -> TurnHint("Matches the profile", ok = true)
-        else -> TurnHint("${if (pv > v) "Add" else "Let out"} ${kotlin.math.abs(pv - v)} psi to match: $pv", ok = false)
-    }
-    Spacer(Modifier.height(12.dp))
-    SheetButtons(if (pv != null) "Reset to $pv" else "Reset", pv != null && pv != v, { pv?.let { set(it) } }, "Done", onDone)
+    Spacer(Modifier.height(16.dp))
+    val back = if (pv == null || pv == v) "" else " · ${if (pv > v) "+" else "−"}${kotlin.math.abs(pv - v)}"
+    SheetButtons(if (pv != null) "Reset to $pv$back" else "Reset", pv != null && pv != v, { pv?.let { set(it) } }, "Done", onDone)
 }
 
 @Composable
