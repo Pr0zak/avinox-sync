@@ -120,6 +120,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // `--ez demoDischarging true --ei demoBattery N`: the bike on and riding, the battery
+        // dropping 1% every 0.3 s from N% to 12%, through the amber and red levels.
+        if (BuildConfig.DEBUG && intent?.getBooleanExtra("demoDischarging", false) == true) {
+            DemoFlags.discharging = true
+            DemoFlags.battery = intent.getIntExtra("demoBattery", 60).coerceIn(13, 100)
+            lifecycleScope.launch {
+                while (DemoFlags.discharging && DemoFlags.battery > 12) {
+                    kotlinx.coroutines.delay(300); DemoFlags.battery--
+                }
+            }
+        }
         if (BuildConfig.DEBUG && intent?.hasExtra("demoPlugged") == true) {
             DemoFlags.plugged = intent.getBooleanExtra("demoPlugged", false)
         }

@@ -168,7 +168,7 @@ class BikeModel internal constructor(
         }
     }
 
-    /** Live reading, with the debug-only charging demo applied. */
+    /** Live reading, with the debug-only charging and discharging demos applied. */
     val live: BikeBle.Live?
         get() {
             val st = state
@@ -180,6 +180,8 @@ class BikeModel internal constructor(
                 val demo = (st?.live ?: BikeBle.Live(prefs.lastLiveBattery.coerceAtLeast(0), true, "Off", false, 25f, 24f, null, null))
                     .copy(charging = true, plugged = true, chargeW = 561, chargeLimit = 80)
                 if (DemoFlags.battery >= 0) demo.copy(batteryPct = DemoFlags.battery) else demo
+            } else if (DemoFlags.discharging) {
+                BikeBle.Live(DemoFlags.battery.coerceAtLeast(0), false, "Trail", false, 31f, 38f, null, null, chargeLimit = 80)
             } else st?.live
         }
 
@@ -435,6 +437,7 @@ fun ago(ms: Long, now: Long): String {
 object DemoFlags {
     var charging by androidx.compose.runtime.mutableStateOf(false)
     var plugged by androidx.compose.runtime.mutableStateOf(false)
+    var discharging by androidx.compose.runtime.mutableStateOf(false)
     /** Debug only: the charging demo's battery level, -1 = use the last live reading. Compose state so the screen follows it. */
     var battery by androidx.compose.runtime.mutableIntStateOf(-1)
 }

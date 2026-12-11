@@ -155,13 +155,18 @@ private fun BatteryHero(m: BikeModel) {
     val charging = live?.charging == true
     val ready = live != null && live.plugged && !live.charging
     val ppm = m.pctPerMile()
-    val level = when {
+    // The level colour blends smoothly: green above 45%, to amber by 30%, to red by 15%.
+    val levelTarget = when {
         pct == null -> c.mute
         charging -> c.accent
-        pct <= 20 -> c.crit
-        pct <= 35 -> c.warn
-        else -> c.accent
+        pct >= 45 -> c.accent
+        pct >= 30 -> lerp(c.warn, c.accent, (pct - 30) / 15f)
+        pct >= 15 -> lerp(c.crit, c.warn, (pct - 15) / 15f)
+        else -> c.crit
     }
+    val level by androidx.compose.animation.animateColorAsState(levelTarget, tween(600), label = "level")
+    // The bike is on and using the battery: not charging, not plugged in.
+    val draining = live != null && !live.charging && !live.plugged
     val still = rememberReduceMotion()
     val pulse = rememberInfiniteTransition(label = "pulse")
     val glowA = pulse.animateFloat(0.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "glow")
@@ -212,7 +217,7 @@ private fun BatteryHero(m: BikeModel) {
                     }
                 }
             }
-            Cells(pct, level, charging, live?.chargeLimit, Modifier.padding(top = 10.dp, bottom = 8.dp))
+            Cells(pct, level, charging, draining, live?.chargeLimit, Modifier.padding(top = 10.dp, bottom = 8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val (note, noteCol) = when {
                     charging -> ((live?.chargeW ?: 0).let { w -> if (w > 0) "Charging · $w W" else "Charging" }) to ElectricBlue
@@ -246,9 +251,11 @@ private fun BatteryHero(m: BikeModel) {
  * the charged cells turn electric blue, deep at the start and bright at the level, with a
  * crackling current line and a flickering spark at the level; the stretch still to charge, up to the
  * max, fills in blue in a loop. With Remove animations on, only the blue cells are drawn.
+ * While the bike is on and draining, a soft light runs from the level back to the start
+ * and the cell at the level dims and brightens.
  */
 @Composable
-private fun Cells(pct: Int?, color: Color, charging: Boolean, limit: Int?, modifier: Modifier) {
+private fun Cells(pct: Int?, color: Color, charging: Boolean, draining: Boolean, limit: Int?, modifier: Modifier) {
     val c = Avx.c
     val shown by animateFloatAsState((pct ?: 0) / 100f, tween(700), label = "cells")
     val still = rememberReduceMotion()
@@ -256,6 +263,8 @@ private fun Cells(pct: Int?, color: Color, charging: Boolean, limit: Int?, modif
     val fillA = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing)), label = "fill")
     val fill = if (still) 1f else fillA.value
     // A counter that ticks ~14 times a second to redraw the crackle and the spark.
+    val drainA = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "drain")
+    val breathA = loop.animateFloat(0.45f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "breath")
     val crackleA = loop.animateFloat(0f, 1000f, infiniteRepeatable(tween(70_000, easing = LinearEasing)), label = "crackle")
     val ink = c.ink
     val spoken = buildString {
@@ -296,7 +305,25 @@ private fun Cells(pct: Int?, color: Color, charging: Boolean, limit: Int?, modif
                     }
                     drawRoundRect(blue, Offset(x, 0f), Size(w * f, h), r)
                 }
-            } else if (f > 0f) drawRoundRect(color, Offset(x, 0f), Size(w * f, h), r)
+            } else if (f > 0f) {
+                // While draining, the cell at the level breathes.
+                val edgeCell = draining && !still && f < 1f || draining && !still && f >= 1f && shown - lo < 0.1001f
+                drawRoundRect(if (edgeCell) color.copy(alpha = breathA.value) else color, Offset(x, 0f), Size(w * f, h), r)
+            }
+        }
+        if (draining && !still && !charging && level > 8.dp.toPx()) {
+            // Draining: a soft band of light runs from the level back to the start.
+            val bw = 46.dp.toPx()
+            val cx = level - (level + bw) * drainA.value
+            val band = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                0f to Color.Transparent, 0.5f to Color.White.copy(alpha = 0.32f), 1f to Color.Transparent,
+                startX = cx - bw / 2f, endX = cx + bw / 2f,
+            )
+            for (i in 0 until 10) {
+                val x = i * (w + gap)
+                val f = ((shown - i / 10f) * 10f).coerceIn(0f, 1f)
+                if (f > 0f) drawRoundRect(band, Offset(x, 0f), Size(w * f, h), r)
+            }
         }
         if (charging && !still && level > 6.dp.toPx()) {
             val crackle = crackleA.value.toLong()
