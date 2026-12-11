@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1000,7 +1001,9 @@ private fun TurnHint(text: String, ok: Boolean) {
     val c = Avx.c
     val col = if (ok) c.accent else c.warn
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(col.copy(alpha = 0.12f))
+        // One line in the dial and air sheets; a fixed minimum height so the sheet does not
+        // change size as the hint changes.
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(col.copy(alpha = 0.12f))
             .border(1.dp, col.copy(alpha = 0.35f), RoundedCornerShape(14.dp)).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1075,13 +1078,13 @@ private fun DialSheet(kit: Kit, adj: Adj, setup: Setup, active: Profile?, onSwit
     }
     Spacer(Modifier.height(12.dp))
     if (active == null || pv == null) {
-        TurnHint("Clockwise ↻ turns it in (${adj.a.inWord}). Counter-clockwise ↺ turns it out (${adj.a.outWord}).", ok = false)
+        TurnHint("↻ in: ${adj.a.inWord} · ↺ out: ${adj.a.outWord}", ok = false)
     } else if (v == pv) {
-        TurnHint("Matches \"${active.name}\".", ok = true)
+        TurnHint("Matches the profile", ok = true)
     } else {
         val n = kotlin.math.abs(v - pv)
         val dir = if (pv < v) "clockwise" else "counter-clockwise"
-        TurnHint("To match \"${active.name}\", turn the ${adj.a.part} $n ${if (n == 1) "click" else "clicks"} $dir to $pv.", ok = false)
+        TurnHint("$n ${if (n == 1) "click" else "clicks"} $dir to match: $pv", ok = false)
     }
     Spacer(Modifier.height(12.dp))
     SheetButtons(if (pv != null) "Reset to $pv" else "Reset", pv != null && pv != v, { pv?.let { onChange(adj, it) } }, "Done", onDone)
@@ -1118,8 +1121,8 @@ private fun AirSheet(kit: Kit, fork: Boolean, setup: Setup, active: Profile?, on
     Spacer(Modifier.height(12.dp))
     when {
         active == null || pv == null -> {}
-        v == pv -> TurnHint("Matches \"${active.name}\".", ok = true)
-        else -> TurnHint("To match \"${active.name}\", ${if (pv > v) "add" else "let out"} ${kotlin.math.abs(pv - v)} psi to reach $pv.", ok = false)
+        v == pv -> TurnHint("Matches the profile", ok = true)
+        else -> TurnHint("${if (pv > v) "Add" else "Let out"} ${kotlin.math.abs(pv - v)} psi to match: $pv", ok = false)
     }
     Spacer(Modifier.height(12.dp))
     SheetButtons(if (pv != null) "Reset to $pv" else "Reset", pv != null && pv != v, { pv?.let { set(it) } }, "Done", onDone)

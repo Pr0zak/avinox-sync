@@ -559,9 +559,9 @@ function openDialEditor(id) {
       }
 
       let hint;
-      if (pv == null) hint = suspHint(`Clockwise ↻ turns it in (${a.in}). Counter-clockwise ↺ turns it out (${a.out}).`, false);
-      else if (v === pv) hint = suspHint(`Matches "${p.name}".`, true);
-      else { const n = Math.abs(v - pv); hint = suspHint(`To match "${p.name}", turn the ${a.part} ${n} ${n === 1 ? "click" : "clicks"} ${pv < v ? "clockwise" : "counter-clockwise"} to ${pv}.`, false); }
+      if (pv == null) hint = suspHint(`↻ in: ${a.in} · ↺ out: ${a.out}`, false);
+      else if (v === pv) hint = suspHint("Matches the profile", true);
+      else { const n = Math.abs(v - pv); hint = suspHint(`${n} ${n === 1 ? "click" : "clicks"} ${pv < v ? "clockwise" : "counter-clockwise"} to match: ${pv}`, false); }
 
       box.replaceChildren(
         el("div", { class: "susp-modal-head" }, el("div", {}, el("h2", { text: title }), el("p", { class: "note", text: a.where })),
@@ -604,8 +604,8 @@ function openAirEditor(side) {
           el("button", { type: "button", class: "susp-step", onclick: () => set(v + step) }, el("b", { text: `+ ${step}` }), el("small", { text: "firmer" }))),
         el("p", { text: `Target sag ${g.target}%, about ${(sagMm / 25.4).toFixed(2)}" (${Math.round(sagMm)} mm) of ${g.what}.` }),
         el("p", { class: "note", text: "After adding air, compress it about 25% of travel 10 times to equalize the chambers, then check again." }),
-        pv == null ? null : v === pv ? suspHint(`Matches "${p.name}".`, true)
-          : suspHint(`To match "${p.name}", ${pv > v ? "add" : "let out"} ${Math.abs(pv - v)} psi to reach ${pv}.`, false),
+        pv == null ? null : v === pv ? suspHint("Matches the profile", true)
+          : suspHint(`${pv > v ? "Add" : "Let out"} ${Math.abs(pv - v)} psi to match: ${pv}`, false),
         el("div", { class: "susp-actions" },
           el("button", { type: "button", class: "susp-btn ghost", disabled: pv == null || pv === v, text: pv != null ? `Reset to ${pv}` : "Reset", onclick: () => set(pv) }),
           el("button", { type: "button", class: "susp-btn", text: "Done", onclick: close })),
