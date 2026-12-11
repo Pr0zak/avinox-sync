@@ -26,6 +26,8 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
@@ -174,10 +176,16 @@ private fun AppNav(openRide: Int? = null, onOpened: () -> Unit = {}) {
                         NavigationBarItem(
                             selected = tab == t,
                             onClick = { tab = t },
-                            icon = { Icon(if (tab == t) t.on else t.off, null) },
+                            // Material's pill highlight is replaced by the app's rounded square.
+                            icon = {
+                                Box(
+                                    Modifier.clip(AvxButtonShape).background(if (tab == t) c.accentSoft else Color.Transparent)
+                                        .padding(horizontal = 20.dp, vertical = 4.dp),
+                                ) { Icon(if (tab == t) t.on else t.off, null) }
+                            },
                             label = { Text(t.label, fontSize = 11.sp, fontWeight = if (tab == t) FontWeight.SemiBold else FontWeight.Medium) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = c.accent, selectedTextColor = c.accent, indicatorColor = c.accentSoft,
+                                selectedIconColor = c.accent, selectedTextColor = c.accent, indicatorColor = Color.Transparent,
                                 unselectedIconColor = c.mute, unselectedTextColor = c.mute,
                             ),
                         )
