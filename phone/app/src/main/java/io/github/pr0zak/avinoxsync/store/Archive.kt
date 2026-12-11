@@ -3,6 +3,7 @@ package io.github.pr0zak.avinoxsync.store
 import android.content.Context
 import io.github.pr0zak.avinoxsync.BuildConfig
 import io.github.pr0zak.avinoxsync.Prefs
+import io.github.pr0zak.avinoxsync.ride.Fit
 import io.github.pr0zak.avinoxsync.ride.RideParser
 import io.github.pr0zak.avinoxsync.ride.RideStats
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +24,8 @@ import java.util.zip.ZipOutputStream
  *                          (suspension setup, Max HR). Never a key or token.
  *   raw/<serial>_<n>.proto each ride's file as the bike wrote it
  *   gpx/<date>_<n>.gpx     the track, for other apps (ignored on import)
+ *   fit/<date>_<n>.fit     the ride as a FIT activity, for Garmin Connect and
+ *                          other apps (ignored on import)
  *
  * Import treats the zip as untrusted: only `meta.json` and `raw/<name>.proto`
  * are read, by name and never written to disk under that name; each entry is
@@ -40,7 +43,7 @@ object Archive {
     private const val MAX_ENTRIES = 5_000
     private val RAW_NAME = Regex("""^raw/[A-Za-z0-9_.\-]{1,100}\.proto$""")
 
-    data class ExportResult(val rides: Int, val gpx: Int)
+    data class ExportResult(val rides: Int, val gpx: Int, val fit: Int)
 
     data class Settings(val suspensionJson: String?, val hrMax: Int?) {
         val any get() = suspensionJson != null || hrMax != null
@@ -65,6 +68,7 @@ object Archive {
         val rows = store.db.rides().rides().sortedBy { it.start }
         var rides = 0
         var tracks = 0
+        var fits = 0
         ZipOutputStream(out).use { zip ->
             val settings = JSONObject()
             prefs.suspensionJson.takeIf { it.isNotBlank() }?.let { runCatching { settings.put("suspension", JSONObject(it)) } }
@@ -90,16 +94,23 @@ object Archive {
                 rides++
                 if (gpx) {
                     val r = runCatching { RideParser.parse(data, row.sourceFile) }.getOrNull() ?: continue
-                    val g = Gpx.of(r, "Ride ${row.rideId}") ?: continue
                     val day = RideStats.iso(row.start).take(10)
-                    zip.putNextEntry(ZipEntry("gpx/${day}_${row.rideId}.gpx").apply { time = row.end * 1000 })
-                    zip.write(g.toByteArray())
-                    zip.closeEntry()
-                    tracks++
+                    Gpx.of(r, "Ride ${row.rideId}")?.let { g ->
+                        zip.putNextEntry(ZipEntry("gpx/${day}_${row.rideId}.gpx").apply { time = row.end * 1000 })
+                        zip.write(g.toByteArray())
+                        zip.closeEntry()
+                        tracks++
+                    }
+                    Fit.of(r)?.let { f ->
+                        zip.putNextEntry(ZipEntry("fit/${day}_${row.rideId}.fit").apply { time = row.end * 1000 })
+                        zip.write(f)
+                        zip.closeEntry()
+                        fits++
+                    }
                 }
             }
         }
-        ExportResult(rides, tracks)
+        ExportResult(rides, tracks, fits)
     }
 
     suspend fun import(context: Context, input: InputStream, store: LocalStore = LocalStore(context)): ImportResult = withContext(Dispatchers.IO) {

@@ -113,7 +113,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
         scope.launch {
             archiveNote = try {
                 val r = context.contentResolver.openOutputStream(uri)?.use { io.github.pr0zak.avinoxsync.store.Archive.export(context, it) }
-                if (r == null) "Could not write the file." else "Exported ${r.rides} rides and ${r.gpx} GPX tracks."
+                if (r == null) "Could not write the file." else "Exported ${r.rides} rides, ${r.gpx} GPX tracks and ${r.fit} FIT files."
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -294,7 +294,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
 
             // ---- all rides in one file
             Section(Icons.Filled.Archive, "Rides file") {
-                Hint("All rides in one zip, with GPX tracks. No keys.")
+                Hint("All rides in one zip, with GPX tracks and FIT files. No keys.")
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(enabled = !archiveBusy, onClick = {

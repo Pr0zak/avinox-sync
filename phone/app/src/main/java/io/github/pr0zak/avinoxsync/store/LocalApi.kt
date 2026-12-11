@@ -4,6 +4,7 @@ import android.content.Context
 import io.github.pr0zak.avinoxsync.Prefs
 import io.github.pr0zak.avinoxsync.ride.Drain
 import io.github.pr0zak.avinoxsync.ride.HrZones
+import io.github.pr0zak.avinoxsync.ride.Fit
 import io.github.pr0zak.avinoxsync.ride.RideParser
 import io.github.pr0zak.avinoxsync.ride.RideStats
 import io.github.pr0zak.avinoxsync.ride.RideSummary
@@ -23,6 +24,16 @@ class LocalApi(context: Context, private val store: LocalStore = LocalStore(cont
     /** Every ride, newest first, as `/api/rides` lists them. */
     suspend fun rides(): List<JSONObject> = withContext(Dispatchers.IO) {
         dao.rides().sortedByDescending { it.start }.map { json(summary(it)) as JSONObject }
+    }
+
+    /** One ride as a FIT activity file: (file name, bytes); null when missing or unreadable. */
+    suspend fun fit(id: Long): Pair<String, ByteArray>? = withContext(Dispatchers.IO) {
+        val row = dao.ride(id) ?: return@withContext null
+        val f = store.rawFile(row.rawSha256)
+        if (!f.exists()) return@withContext null
+        val r = runCatching { RideParser.parse(f.readBytes(), row.sourceFile) }.getOrNull() ?: return@withContext null
+        val bytes = Fit.of(r) ?: return@withContext null
+        "zevosync-${RideStats.iso(row.start).take(10)}-${row.rideId}.fit" to bytes
     }
 
     /** One ride with its track, series and battery drain, as `/api/rides/{id}`; null when missing or unreadable. */

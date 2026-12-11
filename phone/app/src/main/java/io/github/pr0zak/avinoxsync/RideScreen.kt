@@ -1,6 +1,14 @@
 package io.github.pr0zak.avinoxsync
 
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.rememberCoroutineScope
+import io.github.pr0zak.avinoxsync.store.LocalApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.selection.selectable
@@ -175,6 +183,19 @@ fun RideScreen(id: Int, onBack: () -> Unit) {
     var mode by remember { mutableStateOf(MapMode.SPEED) }
     var series by remember { mutableStateOf(Series.POWER) }
     var pinned by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var fit by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
+    var fitNote by remember { mutableStateOf<String?>(null) }
+    val saveFit = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.ant.fit")) { uri ->
+        val f = fit
+        if (uri == null || f == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(f.second) } != null }.getOrDefault(false)
+            }
+            fitNote = if (ok) "Saved ${f.first}." else "Could not write the file."
+        }
+    }
     LaunchedEffect(id, attempt) {
         failed = false
         ride = Syncer.fetchRide(context, id)
@@ -305,6 +326,15 @@ fun RideScreen(id: Int, onBack: () -> Unit) {
                 }
                 AssistRibbon(r, d)
                 DrainStretches(d, drainColor) { sel = it }
+                OutlinedButton(onClick = {
+                    fitNote = null
+                    scope.launch {
+                        val f = LocalApi(context).fit(id.toLong())
+                        if (f == null) fitNote = "The ride file could not be read."
+                        else { fit = f; saveFit.launch(f.first) }
+                    }
+                }) { Text("Save as FIT file") }
+                fitNote?.let { Text(it, fontSize = 12.sp, color = c.ink2) }
                 if (hasMap) Text(
                     "Tap the route or drag across the chart to see that moment everywhere. Two fingers move the map. Map © OpenStreetMap contributors.",
                     fontSize = 11.5.sp, color = c.mute,
