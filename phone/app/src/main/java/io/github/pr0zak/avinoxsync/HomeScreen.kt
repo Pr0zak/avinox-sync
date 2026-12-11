@@ -94,7 +94,12 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             val name = runCatching { BikeBle.bondedBike(context)?.name }.getOrNull()
-            AppHead("ZevoSync", name ?: "No paired bike") { StateChip(m.state) }
+            AppHead("ZevoSync", name ?: "No paired bike") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    DisplayToggles()
+                    StateChip(m.state)
+                }
+            }
 
             BatteryHero(m)
             ActionRow(m, onSuspension)

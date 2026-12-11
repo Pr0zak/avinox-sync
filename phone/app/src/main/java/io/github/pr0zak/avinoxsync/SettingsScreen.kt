@@ -253,23 +253,6 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
             }
 
             // ---- the dashboard served from this phone
-            Section(Icons.Filled.Straighten, "Display") {
-                ToggleRow("Metric units", if (Units.metric) "km, km/h, m, °C, kg" else "mi, mph, ft, °F, lb", Units.metric) {
-                    Units.metric = it; prefs.metric = it
-                }
-                Hint("The web dashboard has its own switch. Air pressure stays in psi.")
-                Spacer(Modifier.height(10.dp))
-                Text("Theme", style = MaterialTheme.typography.bodyLarge)
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("system" to "As phone", "light" to "Light", "dark" to "Dark").forEach { (k, label) ->
-                        val on = ThemeMode.choice == k
-                        val pick = { ThemeMode.choice = k; prefs.theme = k }
-                        if (on) Button(onClick = pick) { Text(label) } else OutlinedButton(onClick = pick) { Text(label) }
-                    }
-                }
-            }
-
             Section(Icons.Filled.Language, "Dashboard") {
                 val running = io.github.pr0zak.avinoxsync.web.DashboardService.running
                 if (running == null) StatusLine(ok = false, neutral = true, text = "Off")
@@ -343,6 +326,23 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                         dashCode = io.github.pr0zak.avinoxsync.web.DashboardServer.newPasscode(context)
                         io.github.pr0zak.avinoxsync.web.DashboardService.dropSessions() // every browser signs in again
                     }) { Text("New passcode") }
+                }
+            }
+
+            Section(Icons.Filled.Straighten, "Display") {
+                ToggleRow("Metric units", if (Units.metric) "km, km/h, m, °C, kg" else "mi, mph, ft, °F, lb", Units.metric) {
+                    Units.metric = it; prefs.metric = it
+                }
+                Hint("The web dashboard has its own switch. Air pressure stays in psi.")
+                Spacer(Modifier.height(10.dp))
+                Text("Theme", style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("system" to "As phone", "light" to "Light", "dark" to "Dark").forEach { (k, label) ->
+                        val on = ThemeMode.choice == k
+                        val pick = { ThemeMode.choice = k; prefs.theme = k }
+                        if (on) Button(onClick = pick) { Text(label) } else OutlinedButton(onClick = pick) { Text(label) }
+                    }
                 }
             }
 

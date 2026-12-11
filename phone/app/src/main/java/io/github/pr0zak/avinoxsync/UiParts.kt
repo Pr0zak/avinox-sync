@@ -35,6 +35,14 @@ import androidx.compose.ui.unit.sp
 import org.json.JSONObject
 import kotlin.math.cos
 import kotlin.math.sin
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.DarkMode
 
 /** A card: panel colour, hairline border, rounded corners. */
 @Composable
@@ -117,6 +125,36 @@ fun AppHead(title: String, subtitle: String? = null, right: @Composable () -> Un
             if (subtitle != null) Text(subtitle, fontSize = 12.sp, color = Avx.c.mute, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         right()
+    }
+}
+
+/**
+ * Two small round buttons for the header: units (shows "mi" or "km"; tap to switch) and
+ * theme (sun or moon for the theme in use; tap for the other one). Both are saved like the
+ * Settings → Display choices, where "As phone" can be picked again.
+ */
+@Composable
+fun DisplayToggles() {
+    val c = Avx.c
+    val prefs = Prefs(androidx.compose.ui.platform.LocalContext.current)
+    @Composable
+    fun round(label: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+        Box(
+            Modifier.minimumInteractiveComponentSize().size(36.dp).clip(CircleShape).background(c.panel2)
+                .border(1.dp, c.line, CircleShape).clickable(onClickLabel = label, role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { content() }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        round(if (Units.metric) "US units" else "Metric units", { Units.metric = !Units.metric; prefs.metric = Units.metric }) {
+            Text(Units.distUnit, style = AvxType.mono, fontSize = 12.sp, color = c.ink)
+        }
+        round(if (c.dark) "Light theme" else "Dark theme", {
+            val next = if (c.dark) "light" else "dark"
+            ThemeMode.choice = next; prefs.theme = next
+        }) {
+            Icon(if (c.dark) Icons.Filled.LightMode else Icons.Filled.DarkMode, null, Modifier.size(18.dp), tint = c.ink)
+        }
     }
 }
 
