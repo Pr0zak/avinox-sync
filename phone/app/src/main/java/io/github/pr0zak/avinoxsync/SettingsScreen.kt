@@ -305,8 +305,8 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                             portSaves++
                         }) { Text("Save") }
                     }
-                    Hint(if (portText.toIntOrNull()?.let { it in 1024..65535 } == true) "1024 to 65535. Android does not let an app use ports below 1024, such as 80 or 443."
-                        else "Enter a port from 1024 to 65535.")
+                    Hint(if (portText.toIntOrNull()?.let { it in 1024..65535 } == true) "From 1024 to 65535. Android apps cannot use lower ports, such as 80 or 443."
+                        else "Not a port from 1024 to 65535.")
                 } else Hint("A random port on each start, shown in the address above.")
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
