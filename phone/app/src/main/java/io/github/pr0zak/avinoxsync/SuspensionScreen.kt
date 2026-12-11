@@ -76,14 +76,26 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.pr0zak.avinoxsync.suspension.Adj
+import io.github.pr0zak.avinoxsync.suspension.Catalog
+import io.github.pr0zak.avinoxsync.suspension.Change
+import io.github.pr0zak.avinoxsync.suspension.Kit
+import io.github.pr0zak.avinoxsync.suspension.SYMPTOMS
+import io.github.pr0zak.avinoxsync.suspension.Sag
+import io.github.pr0zak.avinoxsync.suspension.Setup
+import io.github.pr0zak.avinoxsync.suspension.Symptom
+import io.github.pr0zak.avinoxsync.suspension.baseline
+import io.github.pr0zak.avinoxsync.suspension.defaultSetup
+import io.github.pr0zak.avinoxsync.suspension.kit
+import io.github.pr0zak.avinoxsync.suspension.parseSetup
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
 /*
- * Suspension setup for a FOX 36 Factory GRIP X2 fork
- * and FOX Float X Factory EVOL shock.
+ * Suspension setup for the chosen bike's fork and shock, from the parts
+ * catalog (web/suspension-catalog.json).
  *
  * The working setup (what the knobs are set to now) autosaves on the phone.
  * Saved profiles only change when the rider presses "Save to profile", so the
@@ -94,174 +106,39 @@ import java.net.URL
 private val AirOrange = Color(0xFFEB6834)
 private const val NO_PROFILE = "custom"
 
-private data class Setup(
-    val weightLbs: Int = 180,
-    val style: String = "balanced",
-    val wheel: String = "29",
-    val forkPsi: Int = 94,
-    val forkHsc: Int = 5,
-    val forkLsc: Int = 10,
-    val forkHsr: Int = 4,
-    val forkLsr: Int = 6,
-    val shockPsi: Int = 195,
-    val shockLsc: Int = 5,
-    val shockLsr: Int = 6,
-    val shockLever: String = "OPEN",
-)
-
 private data class Profile(val name: String, val setup: Setup)
 
-/** Every click adjuster on the bike. */
-private enum class Adj(
-    val short: String,
-    val part: String,
-    val max: Int,
-    val hue: DialHue,
-    val outWord: String,
-    val inWord: String,
-    val where: String,
-    val what: String,
-) {
-    FORK_HSC("HSC", "outer ring", 8, DialHue.Blue, "softer", "firmer",
-        "Top of the right fork leg · looking down from the saddle",
-        "High-speed compression: square-edge hits, rocks and drops."),
-    FORK_LSC("LSC", "inner knob", 16, DialHue.Black, "softer", "firmer",
-        "Top of the right fork leg · looking down from the saddle",
-        "Low-speed compression: brake dive and support in berms."),
-    FORK_HSR("HSR", "outer ring", 8, DialHue.Red, "faster", "slower",
-        "Bottom of the right fork leg · looking up from below",
-        "High-speed rebound: how the fork recovers from deep hits."),
-    FORK_LSR("LSR", "inner knob", 16, DialHue.Red, "faster", "slower",
-        "Bottom of the right fork leg · looking up from below",
-        "Low-speed rebound: tracking over chatter and roots."),
-    SHOCK_LSC("LSC", "knob", 10, DialHue.Blue, "softer", "firmer",
-        "Blue dial beside the climb switch on the shock",
-        "Open-mode compression: pedal support and squat under motor torque."),
-    SHOCK_LSR("LSR", "knob", 14, DialHue.Red, "faster", "slower",
-        "Red knob on the shock eyelet",
-        "Rebound: how fast the rear wheel comes back to the ground."),
+private fun hueOf(name: String): DialHue = when (name) { "blue" -> DialHue.Blue; "red" -> DialHue.Red; else -> DialHue.Black }
+private val Adj.hue: DialHue get() = hueOf(a.hue)
+
+/** The profiles a new phone starts with. The PL Carbon Pro's parts have three written for them. */
+private fun defaultProfiles(kit: Kit): List<Profile> {
+    val d = defaultSetup(kit)
+    if (!kit.stockFox) return listOf(Profile("Standard", d))
+    fun fox(style: String, fPsi: Int, hsc: Int, lsc: Int, hsr: Int, lsr: Int, sPsi: Int, sLsc: Int, sLsr: Int) = d.copy(
+        style = style, forkPsi = fPsi, shockPsi = sPsi,
+        clicks = mapOf("fork_hsc" to hsc, "fork_lsc" to lsc, "fork_hsr" to hsr, "fork_lsr" to lsr, "shock_lsc" to sLsc, "shock_lsr" to sLsr),
+    )
+    return listOf(
+        Profile("Standard Trail (29\")", d),
+        Profile("Whistler Bike Park", fox("park", 101, 3, 7, 3, 5, 210, 3, 5)),
+        Profile("Wet Roots & Mud", fox("plush", 90, 6, 12, 5, 7, 187, 7, 7)),
+    )
 }
 
-/** The other knob of a concentric pair, if any. */
-private fun Adj.partner(): Adj? = when (this) {
-    Adj.FORK_HSC -> Adj.FORK_LSC
-    Adj.FORK_LSC -> Adj.FORK_HSC
-    Adj.FORK_HSR -> Adj.FORK_LSR
-    Adj.FORK_LSR -> Adj.FORK_HSR
-    else -> null
-}
+/** "5/10/4/6" for one part's dials, in catalog order. */
+private fun Setup.dialsText(kit: Kit, fork: Boolean): String = kit.adjs.filter { it.fork == fork }.joinToString("/") { "${get(it)}" }
 
-private fun Setup.get(a: Adj): Int = when (a) {
-    Adj.FORK_HSC -> forkHsc; Adj.FORK_LSC -> forkLsc; Adj.FORK_HSR -> forkHsr; Adj.FORK_LSR -> forkLsr
-    Adj.SHOCK_LSC -> shockLsc; Adj.SHOCK_LSR -> shockLsr
-}
+/** "HSC/LSC/HSR/LSR" for one part. */
+private fun dialNames(kit: Kit, fork: Boolean): String = kit.adjs.filter { it.fork == fork }.joinToString("/") { it.a.short }
 
-private fun Setup.with(a: Adj, v: Int): Setup {
-    val x = v.coerceIn(0, a.max)
-    return when (a) {
-        Adj.FORK_HSC -> copy(forkHsc = x); Adj.FORK_LSC -> copy(forkLsc = x)
-        Adj.FORK_HSR -> copy(forkHsr = x); Adj.FORK_LSR -> copy(forkLsr = x)
-        Adj.SHOCK_LSC -> copy(shockLsc = x); Adj.SHOCK_LSR -> copy(shockLsr = x)
-    }
-}
-
-private data class Change(val label: String, val from: Int, val to: Int, val unit: String)
-
-/** Knob and air differences from a profile. The climb switch is a riding switch, so it is left out. */
-private fun Setup.changesFrom(p: Setup): List<Change> = buildList {
-    if (forkPsi != p.forkPsi) add(Change("Fork air", p.forkPsi, forkPsi, "psi"))
-    Adj.entries.forEach { a ->
-        if (get(a) != p.get(a)) add(Change((if (a.name.startsWith("FORK")) "Fork " else "Shock ") + a.short, p.get(a), get(a), "clicks"))
-    }
-    if (shockPsi != p.shockPsi) add(Change("Shock air", p.shockPsi, shockPsi, "psi"))
-}
-
-private data class WeightRow(val min: Int, val max: Int, val forkPsi: Int, val forkLsr: Int, val forkHsr: Int, val shockPsi: Int, val shockLsr: Int)
-
-private val WEIGHT_TABLE = listOf(
-    WeightRow(120, 130, 71, 9, 8, 135, 9),
-    WeightRow(130, 140, 76, 8, 7, 145, 8),
-    WeightRow(140, 150, 81, 7, 7, 155, 8),
-    WeightRow(150, 160, 85, 7, 6, 165, 7),
-    WeightRow(160, 170, 90, 7, 6, 175, 7),
-    WeightRow(170, 180, 95, 7, 5, 185, 7),
-    WeightRow(180, 190, 99, 6, 4, 195, 6),
-    WeightRow(190, 200, 104, 5, 4, 205, 6),
-    WeightRow(200, 210, 109, 4, 3, 215, 5),
-    WeightRow(210, 220, 113, 3, 2, 225, 4),
-    WeightRow(220, 230, 115, 3, 1, 235, 4),
-    WeightRow(230, 240, 117, 2, 0, 245, 3),
-    WeightRow(240, 260, 120, 1, 0, 260, 2),
-)
-
-/** Starting point from rider weight, riding style and wheel setup. */
-private fun baseline(weight: Int, style: String, wheel: String): Setup {
-    val row = WEIGHT_TABLE.firstOrNull { weight >= it.min && weight < it.max }
-        ?: if (weight < 120) WEIGHT_TABLE.first() else WEIGHT_TABLE.last()
-    var fPsi = row.forkPsi; var fHsc = 5; var fLsc = 10; var fHsr = row.forkHsr; var fLsr = row.forkLsr
-    var sPsi = row.shockPsi; var sLsc = 5; var sLsr = row.shockLsr
-    if (wheel == "mullet") sPsi += 5
-    when (style) {
-        "plush" -> { fPsi -= 4; sPsi -= 8; fLsc = (fLsc + 2).coerceAtMost(16); fHsc = (fHsc + 1).coerceAtMost(8); sLsc = (sLsc + 2).coerceAtMost(10) }
-        "enduro" -> { fPsi += 4; sPsi += 8; fLsc = (fLsc - 2).coerceAtLeast(0); fHsc = (fHsc - 1).coerceAtLeast(0); sLsc = (sLsc - 2).coerceAtLeast(0) }
-        "park" -> { fPsi += 7; sPsi += 15; fLsc = (fLsc - 3).coerceAtLeast(0); fHsc = (fHsc - 2).coerceAtLeast(0); fHsr = (fHsr - 1).coerceAtLeast(0); sLsr = (sLsr - 1).coerceAtLeast(0) }
-    }
-    return Setup(weight, style, wheel, fPsi, fHsc, fLsc, fHsr, fLsr, sPsi, sLsc, sLsr, "OPEN")
-}
-
-private val DEFAULT_PROFILES = listOf(
-    Profile("Standard Trail (29\")", Setup()),
-    Profile("Whistler Bike Park", Setup(style = "park", forkPsi = 101, forkHsc = 3, forkLsc = 7, forkHsr = 3, forkLsr = 5, shockPsi = 210, shockLsc = 3, shockLsr = 5)),
-    Profile("Wet Roots & Mud", Setup(style = "plush", forkPsi = 90, forkHsc = 6, forkLsc = 12, forkHsr = 5, forkLsr = 7, shockPsi = 187, shockLsc = 7, shockLsr = 7)),
-)
-
-private data class Symptom(val id: String, val name: String, val summary: String, val remedy: String, val action: String, val apply: (Setup) -> Setup)
-
-private val SYMPTOMS = listOf(
-    Symptom("brake_dive", "Fork dives under braking or in steep berms",
-        "Fork LSC is not holding the front up.",
-        "Turn the fork's inner LSC knob 2 clicks clockwise (firmer). It props the front up under braking without making square-edge hits harsh.",
-        "Fork LSC 2 clicks firmer") { it.with(Adj.FORK_LSC, it.forkLsc - 2) },
-    Symptom("harsh_hands", "Harsh hands and arm pump in rock gardens",
-        "High-speed compression is too firm and spikes on sharp edges.",
-        "Turn the fork's outer HSC ring 2 clicks counter-clockwise (softer). Also check the front tire is at 21–24 psi.",
-        "Fork HSC 2 clicks softer") { it.with(Adj.FORK_HSC, it.forkHsc + 2) },
-    Symptom("bucking", "Rear kicks up on jumps",
-        "Shock rebound is too fast and kicks the rear up when unweighting.",
-        "Turn the red shock rebound knob 2 clicks clockwise (slower).",
-        "Shock LSR 2 clicks slower") { it.with(Adj.SHOCK_LSR, it.shockLsr - 2) },
-    Symptom("packing_down", "Rear packs down and gets harsh over repeated bumps",
-        "Rebound is too slow, so the shock cannot recover before the next hit.",
-        "Turn the red shock rebound knob 2 clicks counter-clockwise (faster).",
-        "Shock LSR 2 clicks faster") { it.with(Adj.SHOCK_LSR, it.shockLsr + 2) },
-    Symptom("bottoming_out", "Harsh bottom-out on medium drops",
-        "Not enough end-stroke support.",
-        "If sag is right, turn the fork's outer HSC ring 1 click clockwise. For the Float X, add a 0.2 or 0.4 in³ volume spacer to the EVOL air sleeve.",
-        "Fork HSC 1 click firmer") { it.with(Adj.FORK_HSC, it.forkHsc - 1) },
-    Symptom("poor_traction", "Rear tire skips and loses grip on loose climbs",
-        "The rear is too stiff to follow loose rock and roots.",
-        "Turn the shock rebound knob and the shock LSC dial each 1 click counter-clockwise so the tire can trace the ground under motor torque.",
-        "Shock LSR and LSC 1 click softer") { it.with(Adj.SHOCK_LSR, it.shockLsr + 1).with(Adj.SHOCK_LSC, it.shockLsc + 1) },
-    Symptom("motor_squat", "Front wanders or lifts on steep climbs (120 Nm boost)",
-        "Motor torque squats the rear suspension.",
-        "Turn the blue shock LSC dial 2 clicks clockwise (firmer) to hold the seat angle without losing grip.",
-        "Shock LSC 2 clicks firmer") { it.with(Adj.SHOCK_LSC, it.shockLsc - 2) },
-)
+/** "/8", or nothing when the maker does not publish the count. */
+private fun Adj.ofMax(): String = max?.let { "/$it" } ?: ""
 
 // ---------- sag ----------
 
 /** A measured sag, valid only at the air pressure it was taken at. */
 private data class SagReading(val mm: Double, val psi: Int, val at: String)
-
-private data class SagSpec(
-    val label: String, val stroke: Int, val target: Double, val psiStep: Int, val lo: Int, val hi: Int,
-    val mmStep: Double, val what: String, val how: String,
-)
-
-private val SAG_FORK = SagSpec("Fork", 160, 17.5, 1, 50, 130, 1.0, "stanchion",
-    "Slide the O-ring down to the seal. Get on in riding position, standing with weight on the pedals, then step off gently without compressing it. Measure seal to O-ring.")
-private val SAG_SHOCK = SagSpec("Shock", 55, 28.5, 5, 100, 320, 0.5, "shaft",
-    "Climb switch OPEN. Slide the O-ring to the air-can seal, sit in riding position for a few seconds, step off gently. Measure seal to O-ring.")
 
 private data class SagState(val pct: Double, val ok: Boolean, val stale: Boolean, val suggestPsi: Int, val measuredPsi: Int)
 
@@ -271,13 +148,13 @@ private data class SagState(val pct: Double, val ok: Boolean, val stale: Boolean
  * the stroke, so that overshoots: go half way, round to the pump step, and
  * measure again. Same rule as the web page.
  */
-private fun sagState(spec: SagSpec, r: SagReading?, psiNow: Int): SagState? {
+private fun sagState(spec: Sag, r: SagReading?, psiNow: Int): SagState? {
     if (r == null || r.mm <= 0) return null
-    val pct = 100 * r.mm / spec.stroke
-    val full = r.psi * pct / spec.target
+    val pct = 100 * r.mm / spec.strokeMm
+    val full = r.psi * pct / spec.targetPct
     val half = r.psi + (full - r.psi) / 2
-    val psi = (Math.round(half / spec.psiStep) * spec.psiStep).toInt().coerceIn(spec.lo, spec.hi)
-    return SagState(pct, kotlin.math.abs(pct - spec.target) <= 1.5, r.psi != psiNow, psi, r.psi)
+    val psi = (Math.round(half / spec.psiStep) * spec.psiStep).toInt().coerceIn(spec.psiLo, spec.psiHi)
+    return SagState(pct, kotlin.math.abs(pct - spec.targetPct) <= 1.5, r.psi != psiNow, psi, r.psi)
 }
 
 private fun Map<String, SagReading>.toJson(): JSONObject = JSONObject().apply {
@@ -303,24 +180,13 @@ private val AI_FEELS = listOf(
     "Less brake dive on steeps", "Calmer at high speed in rough terrain",
 )
 
-private fun Setup.getSetting(k: String): Int? = when (k) {
-    "fork_psi" -> forkPsi; "shock_psi" -> shockPsi
-    else -> Adj.entries.firstOrNull { it.name.equals(k, ignoreCase = true) }?.let { get(it) }
-}
-
-private fun Setup.withSetting(k: String, v: Int): Setup = when (k) {
-    "fork_psi" -> copy(forkPsi = v.coerceIn(SAG_FORK.lo, SAG_FORK.hi))
-    "shock_psi" -> copy(shockPsi = v.coerceIn(SAG_SHOCK.lo, SAG_SHOCK.hi))
-    else -> Adj.entries.firstOrNull { it.name.equals(k, ignoreCase = true) }?.let { with(it, v) } ?: this
-}
-
 /** "2 clicks clockwise (firmer)" or "add 5 psi". */
-private fun turnWords(k: String, from: Int, to: Int): String {
+private fun turnWords(kit: Kit, k: String, from: Int, to: Int): String {
     val d = to - from
     if (k.endsWith("psi")) return if (d > 0) "add $d psi" else "let out ${-d} psi"
-    val a = Adj.entries.firstOrNull { it.name.equals(k, ignoreCase = true) } ?: return ""
+    val a = kit.adj(k) ?: return ""
     val n = kotlin.math.abs(d); val w = if (n == 1) "click" else "clicks"
-    return if (d < 0) "$n $w clockwise (${a.inWord})" else "$n $w counter-clockwise (${a.outWord})"
+    return if (d < 0) "$n $w clockwise (${a.a.inWord})" else "$n $w counter-clockwise (${a.a.outWord})"
 }
 
 /** Whether this phone has an Anthropic key for Ask AI; never the key itself. */
@@ -363,25 +229,6 @@ private suspend fun askAi(context: android.content.Context, feel: String, setup:
     null to "Something went wrong (${e.javaClass.simpleName})."
 }
 
-// ---------- JSON ----------
-
-private fun Setup.toJson(): JSONObject = JSONObject().apply {
-    put("weight_lbs", weightLbs); put("style", style); put("wheel", wheel)
-    put("fork", JSONObject().apply { put("psi", forkPsi); put("hsc", forkHsc); put("lsc", forkLsc); put("hsr", forkHsr); put("lsr", forkLsr) })
-    put("shock", JSONObject().apply { put("psi", shockPsi); put("lsc", shockLsc); put("lsr", shockLsr); put("lever", shockLever) })
-}
-
-private fun parseSetup(o: JSONObject, d: Setup = Setup()): Setup {
-    val f = o.optJSONObject("fork"); val s = o.optJSONObject("shock")
-    return Setup(
-        o.optInt("weight_lbs", d.weightLbs), o.optString("style", d.style), o.optString("wheel", d.wheel),
-        f?.optInt("psi", d.forkPsi) ?: d.forkPsi, f?.optInt("hsc", d.forkHsc) ?: d.forkHsc, f?.optInt("lsc", d.forkLsc) ?: d.forkLsc,
-        f?.optInt("hsr", d.forkHsr) ?: d.forkHsr, f?.optInt("lsr", d.forkLsr) ?: d.forkLsr,
-        s?.optInt("psi", d.shockPsi) ?: d.shockPsi, s?.optInt("lsc", d.shockLsc) ?: d.shockLsc, s?.optInt("lsr", d.shockLsr) ?: d.shockLsr,
-        s?.optString("lever", d.shockLever) ?: d.shockLever,
-    )
-}
-
 /** What the Bike tab and Home show about the suspension, from /api/suspension. */
 data class SuspensionSummary(
     /** Active profile name, or null when the setup is custom (no profile). */
@@ -392,7 +239,9 @@ data class SuspensionSummary(
     val style: String,
     val wheel: String,
     val forkLsc: Int,
-    val forkLscMax: Int,
+    /** Null when the maker does not publish the number of clicks. */
+    val forkLscMax: Int?,
+    val forkLscName: String = "LSC",
 )
 
 /**
@@ -413,12 +262,13 @@ fun isValidSuspension(o: JSONObject): Boolean {
 suspend fun fetchSuspensionSummary(prefs: Prefs): SuspensionSummary? = withContext(Dispatchers.IO) {
     val obj = prefs.suspensionJson.takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
         ?: return@withContext null
-    val setup = parseSetup(obj)
+    val kit = Catalog.load(prefs.appContext).kit(obj.optString("bike").ifBlank { null })
+    val setup = parseSetup(obj, kit)
     val arr = obj.optJSONArray("profiles")
     val profiles = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
         val p = arr?.optJSONObject(i) ?: return@mapNotNull null
-        Profile(p.optString("name", "Profile ${i + 1}"), parseSetup(p))
-    }.ifEmpty { DEFAULT_PROFILES }
+        Profile(p.optString("name", "Profile ${i + 1}"), parseSetup(p, kit))
+    }.ifEmpty { defaultProfiles(kit) }
     val act = obj.optString("active_profile", "")
     val activeName = when {
         act.isBlank() -> profiles.first().name
@@ -426,12 +276,15 @@ suspend fun fetchSuspensionSummary(prefs: Prefs): SuspensionSummary? = withConte
         else -> act
     }
     val active = profiles.firstOrNull { it.name == activeName }
+    // The Bike tab shows one fork dial: low-speed compression, or the fork's first dial.
+    val shown = kit.adj(true, "lsc") ?: kit.adjs.firstOrNull { it.fork }
     SuspensionSummary(
         profile = active?.name,
-        changes = active?.let { setup.changesFrom(it.setup).size } ?: 0,
+        changes = active?.let { setup.changesFrom(kit, it.setup).size } ?: 0,
         weightLbs = setup.weightLbs, style = styleName(setup.style),
         wheel = if (setup.wheel == "mullet") "Mullet" else "29\"",
-        forkLsc = setup.forkLsc, forkLscMax = Adj.FORK_LSC.max,
+        forkLsc = shown?.let { setup.get(it) } ?: 0, forkLscMax = shown?.max,
+        forkLscName = shown?.a?.short ?: "",
     )
 }
 
@@ -453,9 +306,11 @@ fun SuspensionScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
 
-    var setup by remember { mutableStateOf(Setup()) }
-    var profiles by remember { mutableStateOf(DEFAULT_PROFILES) }
-    var activeName by remember { mutableStateOf(DEFAULT_PROFILES.first().name) }
+    val catalog = remember { Catalog.load(context) }
+    var kit by remember { mutableStateOf(catalog.kit(null)) }
+    var setup by remember { mutableStateOf(defaultSetup(kit)) }
+    var profiles by remember { mutableStateOf(defaultProfiles(kit)) }
+    var activeName by remember { mutableStateOf(profiles.first().name) }
     var loaded by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<SheetKind?>(null) }
     var showCompare by remember { mutableStateOf(false) }
@@ -474,17 +329,18 @@ fun SuspensionScreen(onBack: () -> Unit) {
     }
 
     val active = profiles.firstOrNull { it.name == activeName }
-    val changes = active?.let { setup.changesFrom(it.setup) } ?: emptyList()
+    val changes = active?.let { setup.changesFrom(kit, it.setup) } ?: emptyList()
 
     fun applyJson(obj: JSONObject) {
-        setup = parseSetup(obj)
+        kit = catalog.kit(obj.optString("bike").ifBlank { null })
+        setup = parseSetup(obj, kit)
         sag = parseSag(obj.optJSONObject("sag"))
         val arr = obj.optJSONArray("profiles")
         val read = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
             val p = arr?.optJSONObject(i) ?: return@mapNotNull null
-            Profile(p.optString("name", "Profile ${i + 1}"), parseSetup(p))
+            Profile(p.optString("name", "Profile ${i + 1}"), parseSetup(p, kit))
         }
-        if (read.isNotEmpty()) profiles = read
+        profiles = read.ifEmpty { defaultProfiles(kit) }
         val act = obj.optString("active_profile", "")
         activeName = when {
             act.isBlank() -> profiles.first().name
@@ -501,10 +357,10 @@ fun SuspensionScreen(onBack: () -> Unit) {
         loaded = true
     }
 
-    fun payload(): String = setup.toJson().apply {
+    fun payload(): String = setup.toJson(kit).apply {
         put("active_profile", if (active != null) activeName else NO_PROFILE)
         put("sag", sag.toJson())
-        put("profiles", JSONArray().apply { profiles.forEach { p -> put(p.setup.toJson().put("name", p.name)) } })
+        put("profiles", JSONArray().apply { profiles.forEach { p -> put(p.setup.toJson(kit).put("name", p.name)) } })
     }.toString()
 
     // Autosave on the phone shortly after the last change.
@@ -525,7 +381,7 @@ fun SuspensionScreen(onBack: () -> Unit) {
     }
 
     fun loadProfile(p: Profile) {
-        setup = p.setup.copy(shockLever = setup.shockLever)
+        setup = p.setup.copy(lever = setup.lever)
         activeName = p.name
         sheet = null
     }
@@ -533,7 +389,7 @@ fun SuspensionScreen(onBack: () -> Unit) {
     val c = Avx.c
     Scaffold(
         topBar = {
-            Bar("Suspension", "FOX 36 GRIP X2 fork · Float X shock · clicks out from closed", onBack) {
+            Bar("Suspension", "${kit.fork.short} fork · ${kit.shock.short} shock · clicks out from closed", onBack) {
                 ProfilePill(active?.name, changes.size) { sheet = SheetKind.Profiles }
                 Spacer(Modifier.width(8.dp))
             }
@@ -548,66 +404,10 @@ fun SuspensionScreen(onBack: () -> Unit) {
             // Match status: which profile, and how far the knobs are from it.
             MatchBanner(active?.name, changes) { sheet = SheetKind.Profiles }
 
-            // Fork
-            Panel {
-                PartHead("Fork", "FOX 36 Factory GRIP X2 · 160 mm · sag 17.5% (1.10\")")
-                ViewNote("Top of the fork legs, looking down from the saddle")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DialTile(Modifier.weight(1f), "Left · air", badge = delta(setup.forkPsi, active?.setup?.forkPsi, "psi"), onClick = { sheet = SheetKind.Air(true) }) {
-                        AirCap(Modifier.size(104.dp))
-                        ValueLine(listOf(Triple("Air", "${setup.forkPsi}", "psi")), changed = setOf("Air").filter { active != null && setup.forkPsi != active.setup.forkPsi })
-                    }
-                    DialTile(Modifier.weight(1f), "Right · compression", badge = pairBadge(setup, active?.setup, Adj.FORK_HSC, Adj.FORK_LSC), onClick = { sheet = SheetKind.Dial(Adj.FORK_LSC) }) {
-                        ConcentricDial(setup.forkHsc, 8, setup.forkLsc, 16, DialHue.Blue, Modifier.size(104.dp), innerHue = DialHue.Black, numbers = false,
-                            outerProfile = active?.setup?.forkHsc, innerProfile = active?.setup?.forkLsc)
-                        ValueLine(listOf(Triple("HSC", "${setup.forkHsc}", "/8"), Triple("LSC", "${setup.forkLsc}", "/16")), changed = changedNames(setup, active?.setup, Adj.FORK_HSC, Adj.FORK_LSC))
-                    }
-                }
-                ViewNote("Bottom of the right leg, looking up from below")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DialTile(Modifier.weight(1f), "Rebound", badge = pairBadge(setup, active?.setup, Adj.FORK_HSR, Adj.FORK_LSR), onClick = { sheet = SheetKind.Dial(Adj.FORK_LSR) }) {
-                        ConcentricDial(setup.forkHsr, 8, setup.forkLsr, 16, DialHue.Red, Modifier.size(104.dp), numbers = false,
-                            outerProfile = active?.setup?.forkHsr, innerProfile = active?.setup?.forkLsr)
-                        ValueLine(listOf(Triple("HSR", "${setup.forkHsr}", "/8"), Triple("LSR", "${setup.forkLsr}", "/16")), changed = changedNames(setup, active?.setup, Adj.FORK_HSR, Adj.FORK_LSR))
-                    }
-                    Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).border(1.dp, c.line, RoundedCornerShape(14.dp)).padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        listOf("Outer ring = high speed", "Inner knob = low speed", "0 = turned fully clockwise", "Count clicks out ↺").forEach {
-                            Text(it, fontSize = 11.5.sp, color = c.ink2)
-                        }
-                    }
-                }
-            }
-
-            // Shock
-            Panel {
-                PartHead("Shock", "FOX Float X Factory EVOL · 185×55 · sag 28.5% (0.62\")")
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DialTile(Modifier.weight(1f), "Air", badge = delta(setup.shockPsi, active?.setup?.shockPsi, "psi"), onClick = { sheet = SheetKind.Air(false) }) {
-                        Box(Modifier.height(64.dp), contentAlignment = Alignment.Center) {
-                            Num("${setup.shockPsi}", 36, unit = "psi",
-                                color = if (active != null && setup.shockPsi != active.setup.shockPsi) c.warn else c.ink)
-                        }
-                        Lbl("Climb switch", Modifier.padding(bottom = 4.dp))
-                        LeverSwitch(setup.shockLever) { setup = setup.copy(shockLever = it) }
-                    }
-                    DialTile(Modifier.weight(1f), "Dials", badge = pairBadge(setup, active?.setup, Adj.SHOCK_LSC, Adj.SHOCK_LSR), onClick = null) {
-                        Row {
-                            listOf(Adj.SHOCK_LSC, Adj.SHOCK_LSR).forEach { a ->
-                                Column(
-                                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { sheet = SheetKind.Dial(a) },
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    AdjusterDial(setup.get(a), a.max, a.hue, Modifier.size(70.dp), profile = active?.setup?.get(a), numbers = false)
-                                    ValueLine(listOf(Triple(a.short, "${setup.get(a)}", "/${a.max}")), changed = changedNames(setup, active?.setup, a))
-                                }
-                            }
-                        }
-                    }
-                }
+            for (fork in listOf(true, false)) {
+                PartPanel(kit, fork, setup, active,
+                    onDial = { sheet = SheetKind.Dial(it) }, onAir = { sheet = SheetKind.Air(fork) },
+                    onLever = { setup = setup.copy(lever = it) })
             }
 
             // Sag
@@ -621,9 +421,9 @@ fun SuspensionScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(true, false).forEach { fork ->
-                        val spec = if (fork) SAG_FORK else SAG_SHOCK
-                        val st = sagState(spec, sag[if (fork) "fork" else "shock"], if (fork) setup.forkPsi else setup.shockPsi)
-                        DialTile(Modifier.weight(1f), spec.label, badge = null, onClick = { sheet = SheetKind.Sag(fork) }) {
+                        val spec = kit.part(fork).sag
+                        val st = sagState(spec, sag[if (fork) "fork" else "shock"], setup.psi(fork))
+                        DialTile(Modifier.weight(1f), if (fork) "Fork" else "Shock", badge = null, onClick = { sheet = SheetKind.Sag(fork) }) {
                             if (st == null) {
                                 Text("—", style = AvxType.num(26), color = c.mute)
                                 Text("Tap to measure", fontSize = 11.5.sp, color = c.ink2)
@@ -632,7 +432,7 @@ fun SuspensionScreen(onBack: () -> Unit) {
                                 Text(
                                     when {
                                         st.stale -> "Air changed: measure again"
-                                        st.ok -> "On target (${spec.target}%)"
+                                        st.ok -> "On target (${spec.targetPct}%)"
                                         else -> "About ${st.suggestPsi} psi"
                                     },
                                     fontSize = 11.5.sp, color = c.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -644,7 +444,7 @@ fun SuspensionScreen(onBack: () -> Unit) {
             }
 
             // Rider and bike
-            val base = baseline(setup.weightLbs, setup.style, setup.wheel)
+            val base = baseline(kit, setup.weightLbs, setup.style, setup.wheel, setup)
             Panel(Modifier.clickable(onClickLabel = "Edit rider and bike") { sheet = SheetKind.Rider }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Rider and bike", style = AvxType.num(19, FontWeight.Bold), color = c.ink, modifier = Modifier.weight(1f))
@@ -654,7 +454,7 @@ fun SuspensionScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Lbl("Suggested start")
                 Text(
-                    "Fork ${base.forkPsi} psi · ${base.forkHsc}/${base.forkLsc}/${base.forkHsr}/${base.forkLsr}   Shock ${base.shockPsi} psi · ${base.shockLsc}/${base.shockLsr}",
+                    "Fork ${base.forkPsi} psi · ${base.dialsText(kit, true)}   Shock ${base.shockPsi} psi · ${base.dialsText(kit, false)}",
                     style = AvxType.mono, color = c.ink2, modifier = Modifier.padding(top = 2.dp),
                 )
                 Text("Edit →", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.accent, modifier = Modifier.padding(top = 8.dp))
@@ -709,12 +509,12 @@ fun SuspensionScreen(onBack: () -> Unit) {
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 18.dp).navigationBarsPadding()) {
                 when (current) {
-                    is SheetKind.Dial -> DialSheet(current.adj, setup, active, onSwitch = { sheet = SheetKind.Dial(it) },
+                    is SheetKind.Dial -> DialSheet(kit, current.adj, setup, active, onSwitch = { sheet = SheetKind.Dial(it) },
                         onChange = { a, v -> setup = setup.with(a, v) }, onDone = { sheet = null })
-                    is SheetKind.Air -> AirSheet(current.fork, setup, active, onChange = { setup = it }, onDone = { sheet = null })
-                    SheetKind.Rider -> RiderSheet(setup, onChange = { setup = it }, onDone = { sheet = null })
+                    is SheetKind.Air -> AirSheet(kit, current.fork, setup, active, onChange = { setup = it }, onDone = { sheet = null })
+                    SheetKind.Rider -> RiderSheet(kit, setup, onChange = { setup = it }, onDone = { sheet = null })
                     SheetKind.Profiles -> ProfileSheet(
-                        profiles, activeName, changes,
+                        kit, profiles, activeName, changes,
                         onLoad = { p -> if (changes.isNotEmpty() && p.name != activeName) confirmLoad = p else loadProfile(p) },
                         onSave = { active?.let { saveToProfile(it.name) } },
                         onSaveNew = { newNameDialog = true },
@@ -726,7 +526,7 @@ fun SuspensionScreen(onBack: () -> Unit) {
                         onCompare = { showCompare = true },
                     )
                     is SheetKind.Sag -> SagSheet(
-                        current.fork, setup, sag[if (current.fork) "fork" else "shock"],
+                        kit, current.fork, setup, sag[if (current.fork) "fork" else "shock"],
                         onReading = { r ->
                             val k = if (current.fork) "fork" else "shock"
                             sag = if (r == null) sag - k else sag + (k to r)
@@ -736,7 +536,7 @@ fun SuspensionScreen(onBack: () -> Unit) {
                         onDone = { sheet = null },
                     )
                     SheetKind.Ask -> AskSheet(
-                        setup, aiFeel, aiBusy, aiAnswer, aiError,
+                        kit, setup, aiFeel, aiBusy, aiAnswer, aiError,
                         enabled = true,
                         keyStatus = aiKey, keyBusy = keyBusy, keyError = keyError,
                         onKey = { key ->
@@ -750,7 +550,7 @@ fun SuspensionScreen(onBack: () -> Unit) {
                         onFeel = { aiFeel = it },
                         onAsk = {
                             aiBusy = true; aiError = null; aiAnswer = null
-                            val body = setup.toJson().apply {
+                            val body = setup.toJson(kit).apply {
                                 put("active_profile", if (active != null) activeName else NO_PROFILE)
                                 put("sag", sag.toJson())
                             }
@@ -762,7 +562,7 @@ fun SuspensionScreen(onBack: () -> Unit) {
                         },
                         onApply = { list ->
                             val before = setup
-                            setup = list.fold(setup) { acc, ch -> acc.withSetting(ch.setting, ch.to) }
+                            setup = list.fold(setup) { acc, ch -> acc.withSetting(kit, ch.setting, ch.to) }
                             scope.launch {
                                 val r = snackbar.showSnackbar("Applied ${list.size} ${if (list.size == 1) "change" else "changes"}", actionLabel = "Undo", duration = SnackbarDuration.Long)
                                 if (r == SnackbarResult.ActionPerformed) setup = before
@@ -770,12 +570,12 @@ fun SuspensionScreen(onBack: () -> Unit) {
                         },
                         onClear = { aiAnswer = null; aiError = null },
                     )
-                    SheetKind.Diagnose -> DiagnoseSheet { s ->
+                    SheetKind.Diagnose -> DiagnoseSheet(kit) { s ->
                         val before = setup
-                        setup = s.apply(setup)
+                        setup = s.apply(kit, setup)
                         sheet = null
                         scope.launch {
-                            val r = snackbar.showSnackbar("Applied: ${s.action}", actionLabel = "Undo", duration = SnackbarDuration.Long)
+                            val r = snackbar.showSnackbar("Applied: ${s.action(kit)}", actionLabel = "Undo", duration = SnackbarDuration.Long)
                             if (r == SnackbarResult.ActionPerformed) setup = before
                         }
                     }
@@ -805,7 +605,7 @@ fun SuspensionScreen(onBack: () -> Unit) {
         )
     }
 
-    if (showCompare) CompareDialog(setup, profiles) { showCompare = false }
+    if (showCompare) CompareDialog(kit, setup, profiles) { showCompare = false }
 }
 
 private fun styleName(s: String) = when (s) { "plush" -> "Plush"; "enduro" -> "Enduro"; "park" -> "Park"; else -> "Balanced" }
@@ -814,14 +614,14 @@ private fun delta(now: Int, profile: Int?, unit: String): String? =
     if (profile == null || now == profile) null else "${if (now > profile) "+" else ""}${now - profile} $unit"
 
 private fun changedNames(s: Setup, p: Setup?, vararg adj: Adj): List<String> =
-    if (p == null) emptyList() else adj.filter { s.get(it) != p.get(it) }.map { it.short }
+    if (p == null) emptyList() else adj.filter { s.get(it) != p.get(it) }.map { it.a.short }
 
 private fun pairBadge(s: Setup, p: Setup?, vararg adj: Adj): String? {
     if (p == null) return null
     val diff = adj.filter { s.get(it) != p.get(it) }
     return when (diff.size) {
         0 -> null
-        1 -> diff[0].let { a -> val d = s.get(a) - p.get(a); "${a.short} ${if (d > 0) "+" else ""}$d" }
+        1 -> diff[0].let { a -> val d = s.get(a) - p.get(a); "${a.a.short} ${if (d > 0) "+" else ""}$d" }
         else -> "${diff.size} changed"
     }
 }
@@ -869,6 +669,106 @@ private fun MatchBanner(profile: String?, changes: List<Change>, onClick: () -> 
             },
             fontSize = 12.sp, color = c.ink2, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/** The tiles for one part: the catalog's layout, or one made from its adjusters. */
+private fun layoutOf(kit: Kit, fork: Boolean): List<io.github.pr0zak.avinoxsync.suspension.LayoutRow> {
+    val part = kit.part(fork)
+    if (part.layout.isNotEmpty()) return part.layout
+    val tiles = mutableListOf(io.github.pr0zak.avinoxsync.suspension.Tile("air", emptyList(), if (fork) part.airLabel else "Air"))
+    val seen = mutableSetOf<String>()
+    val singles = mutableListOf<String>()
+    for (a in part.adjusters) {
+        if (a.id in seen) continue
+        seen += a.id
+        val p = a.partner
+        if (p != null) {
+            seen += p
+            val group = if (a.outWord == "faster") "Rebound" else "Compression"
+            tiles += io.github.pr0zak.avinoxsync.suspension.Tile("pair", listOf(a.id), group)
+        } else singles += a.id
+    }
+    singles.chunked(2).forEach { tiles += io.github.pr0zak.avinoxsync.suspension.Tile("dials", it, "Dials") }
+    if (tiles.size % 2 == 1 && tiles.any { it.type == "pair" }) tiles += io.github.pr0zak.avinoxsync.suspension.Tile("legend", emptyList(), "")
+    return tiles.chunked(2).map { io.github.pr0zak.avinoxsync.suspension.LayoutRow(null, it) }
+}
+
+@Composable
+private fun PartPanel(kit: Kit, fork: Boolean, setup: Setup, active: Profile?, onDial: (Adj) -> Unit, onAir: () -> Unit, onLever: (String) -> Unit) {
+    val c = Avx.c
+    val part = kit.part(fork)
+    val sagMm = part.sag.strokeMm * part.sag.targetPct / 100
+    val spec = listOfNotNull(
+        part.name,
+        if (fork) part.travelMm?.let { "$it mm" } else kit.bike.shockSize,
+        "sag ${part.sag.targetPct}% (${"%.2f".format(sagMm / 25.4)}\")",
+    ).joinToString(" · ")
+    val ap = active?.setup
+    Panel {
+        PartHead(if (fork) "Fork" else "Shock", spec)
+        layoutOf(kit, fork).forEachIndexed { i, row ->
+            if (row.note != null) ViewNote(row.note) else if (i == 0) Spacer(Modifier.height(8.dp)) else Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.tiles.forEach { t ->
+                    when (t.type) {
+                        "air" -> DialTile(Modifier.weight(1f), t.label.ifBlank { "Air" }, badge = delta(setup.psi(fork), ap?.psi(fork), "psi"), onClick = onAir) {
+                            if (fork) {
+                                AirCap(Modifier.size(104.dp))
+                                ValueLine(listOf(Triple("Air", "${setup.psi(true)}", "psi")), changed = listOf("Air").filter { ap != null && setup.psi(true) != ap.psi(true) })
+                            } else {
+                                Box(Modifier.height(64.dp), contentAlignment = Alignment.Center) {
+                                    Num("${setup.psi(false)}", 36, unit = "psi", color = if (ap != null && setup.psi(false) != ap.psi(false)) c.warn else c.ink)
+                                }
+                            }
+                            part.lever?.let { l ->
+                                Lbl(l.label, Modifier.padding(bottom = 4.dp))
+                                LeverSwitch(l.positions, setup.lever ?: l.positions.first(), onLever)
+                            }
+                        }
+                        "pair" -> {
+                            val one = kit.adj(fork, t.of.first())!!
+                            val two = kit.partner(one)!!
+                            val outer = if (one.a.part == "outer ring") one else two
+                            val inner = if (outer == one) two else one
+                            DialTile(Modifier.weight(1f), t.label, badge = pairBadge(setup, ap, outer, inner), onClick = { onDial(inner) }) {
+                                if (outer.max != null && inner.max != null) {
+                                    ConcentricDial(setup.get(outer), outer.max!!, setup.get(inner), inner.max!!, outer.hue, Modifier.size(104.dp), innerHue = inner.hue, numbers = false,
+                                        outerProfile = ap?.get(outer), innerProfile = ap?.get(inner))
+                                }
+                                ValueLine(listOf(Triple(outer.a.short, "${setup.get(outer)}", outer.ofMax()), Triple(inner.a.short, "${setup.get(inner)}", inner.ofMax())),
+                                    changed = changedNames(setup, ap, outer, inner))
+                            }
+                        }
+                        "dials" -> {
+                            val adjs = t.of.mapNotNull { kit.adj(fork, it) }
+                            DialTile(Modifier.weight(1f), t.label.ifBlank { "Dials" }, badge = pairBadge(setup, ap, *adjs.toTypedArray()), onClick = null) {
+                                Row {
+                                    adjs.forEach { a ->
+                                        Column(
+                                            Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { onDial(a) },
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                        ) {
+                                            val max = a.max
+                                            if (max != null) AdjusterDial(setup.get(a), max, a.hue, Modifier.size(70.dp), profile = ap?.get(a), numbers = false)
+                                            ValueLine(listOf(Triple(a.a.short, "${setup.get(a)}", a.ofMax())), changed = changedNames(setup, ap, a))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        else -> Column(
+                            Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).border(1.dp, c.line, RoundedCornerShape(14.dp)).padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            listOf("Outer ring = high speed", "Inner knob = low speed", "0 = turned fully clockwise", "Count clicks out ↺").forEach {
+                                Text(it, fontSize = 11.5.sp, color = c.ink2)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -924,16 +824,17 @@ private fun ValueLine(items: List<Triple<String, String, String>>, changed: List
 }
 
 @Composable
-private fun LeverSwitch(value: String, onChange: (String) -> Unit) {
+private fun LeverSwitch(positions: List<String>, value: String, onChange: (String) -> Unit) {
     val c = Avx.c
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.app).border(1.dp, c.line, RoundedCornerShape(10.dp)).padding(3.dp)) {
-        listOf("OPEN" to c.accent, "FIRM" to c.warn).forEach { (v, col) ->
+        // The first position is open (mint); the firmer ones are amber.
+        positions.mapIndexed { i, v -> v to (if (i == 0) c.accent else c.warn) }.forEach { (v, col) ->
             val on = value == v
             Box(
                 Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (on) col else Color.Transparent)
                     .selectable(selected = on, role = Role.RadioButton) { onChange(v) }.padding(vertical = 13.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(v, style = AvxType.mono, fontSize = 11.5.sp, color = if (!on) c.ink2 else if (v == "OPEN") c.accentInk else Color(0xFF14181C)) }
+            ) { Text(v, style = AvxType.mono, fontSize = 11.5.sp, color = if (!on) c.ink2 else if (v == positions.first()) c.accentInk else Color(0xFF14181C)) }
         }
     }
 }
@@ -1002,78 +903,72 @@ private fun SheetButtons(secondary: String, secondaryEnabled: Boolean, onSeconda
 }
 
 @Composable
-private fun DialSheet(adj: Adj, setup: Setup, active: Profile?, onSwitch: (Adj) -> Unit, onChange: (Adj, Int) -> Unit, onDone: () -> Unit) {
+private fun DialSheet(kit: Kit, adj: Adj, setup: Setup, active: Profile?, onSwitch: (Adj) -> Unit, onChange: (Adj, Int) -> Unit, onDone: () -> Unit) {
     val v = setup.get(adj)
     val pv = active?.setup?.get(adj)
-    val partner = adj.partner()
-    val isFork = adj.name.startsWith("FORK")
+    val partner = kit.partner(adj)
+    val part = if (adj.fork) "Fork" else "Shock"
+    val group = if (adj.rebound) "rebound" else "compression"
     Text(
-        when (adj) {
-            Adj.FORK_HSC, Adj.FORK_LSC -> "Fork compression"
-            Adj.FORK_HSR, Adj.FORK_LSR -> "Fork rebound"
-            Adj.SHOCK_LSC -> "Shock compression (LSC)"
-            Adj.SHOCK_LSR -> "Shock rebound (LSR)"
-        },
+        if (partner != null) "$part $group" else "$part $group (${adj.a.short})",
         style = AvxType.num(24, FontWeight.Bold), color = Avx.c.ink,
     )
-    Text(adj.where, fontSize = 12.5.sp, color = Avx.c.ink2)
-    if (partner != null) {
+    Text(adj.a.where, fontSize = 12.5.sp, color = Avx.c.ink2)
+    val outer = partner?.let { if (adj.a.part == "outer ring") adj else it }
+    val inner = partner?.let { if (outer == adj) it else adj }
+    if (outer != null && inner != null) {
         Spacer(Modifier.height(10.dp))
-        val outer = if (adj.part == "outer ring") adj else partner
-        val inner = if (adj.part == "inner knob") adj else partner
-        Segmented(listOf(outer.name to "${outer.short} · outer ring", inner.name to "${inner.short} · inner knob"), adj.name) { onSwitch(Adj.valueOf(it)) }
+        Segmented(listOf(outer.key to "${outer.a.short} · ${outer.a.part}", inner.key to "${inner.a.short} · ${inner.a.part}"), adj.key) { k -> kit.adj(k)?.let(onSwitch) }
     }
-    // The bottom of the dial square is empty (the gap in the sweep), so let it overhang the text below.
-    Box(Modifier.fillMaxWidth().height(266.dp).padding(top = 4.dp), contentAlignment = Alignment.TopCenter) {
-        if (partner != null && isFork) {
-            val outer = if (adj.part == "outer ring") adj else partner
-            val inner = if (adj.part == "inner knob") adj else partner
-            ConcentricDial(
-                setup.get(outer), outer.max, setup.get(inner), inner.max, outer.hue, Modifier.wrapContentHeight(Alignment.Top, unbounded = true).size(300.dp),
-                outerProfile = active?.setup?.get(outer), innerProfile = active?.setup?.get(inner), innerHue = inner.hue,
-                focus = if (adj == outer) DialFocus.Outer else DialFocus.Inner, arrows = adj.outWord to adj.inWord,
-                labelColor = Avx.c.ink2,
-            ) { onChange(adj, it) }
-        } else {
-            AdjusterDial(v, adj.max, adj.hue, Modifier.wrapContentHeight(Alignment.Top, unbounded = true).size(300.dp), profile = pv, every = 2, arrows = adj.outWord to adj.inWord, labelColor = Avx.c.ink2) { onChange(adj, it) }
+    val max = adj.max
+    if (max != null) {
+        // The bottom of the dial square is empty (the gap in the sweep), so let it overhang the text below.
+        Box(Modifier.fillMaxWidth().height(266.dp).padding(top = 4.dp), contentAlignment = Alignment.TopCenter) {
+            if (outer != null && inner != null && outer.max != null && inner.max != null) {
+                ConcentricDial(
+                    setup.get(outer), outer.max!!, setup.get(inner), inner.max!!, outer.hue, Modifier.wrapContentHeight(Alignment.Top, unbounded = true).size(300.dp),
+                    outerProfile = active?.setup?.get(outer), innerProfile = active?.setup?.get(inner), innerHue = inner.hue,
+                    focus = if (adj == outer) DialFocus.Outer else DialFocus.Inner, arrows = adj.a.outWord to adj.a.inWord,
+                    labelColor = Avx.c.ink2,
+                ) { onChange(adj, it) }
+            } else {
+                AdjusterDial(v, max, adj.hue, Modifier.wrapContentHeight(Alignment.Top, unbounded = true).size(300.dp), profile = pv, every = 2, arrows = adj.a.outWord to adj.a.inWord, labelColor = Avx.c.ink2) { onChange(adj, it) }
+            }
         }
-    }
-    Text(adj.what, fontSize = 12.5.sp, color = Avx.c.ink2, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+    } else Spacer(Modifier.height(16.dp))
+    Text(adj.a.what, fontSize = 12.5.sp, color = Avx.c.ink2, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     Spacer(Modifier.height(10.dp))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        StepButton("↻ 1 click in", adj.inWord, Modifier.weight(1f)) { onChange(adj, v - 1) }
+        StepButton("↻ 1 click in", adj.a.inWord, Modifier.weight(1f)) { onChange(adj, v - 1) }
         Column(Modifier.width(84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("$v", style = AvxType.num(48, FontWeight.Bold), color = Avx.c.ink)
-            Lbl("of ${adj.max} out")
+            Lbl(if (max != null) "of $max out" else "clicks out")
         }
-        StepButton("1 click out ↺", adj.outWord, Modifier.weight(1f)) { onChange(adj, v + 1) }
+        StepButton("1 click out ↺", adj.a.outWord, Modifier.weight(1f)) { onChange(adj, v + 1) }
     }
     Spacer(Modifier.height(12.dp))
     if (active == null || pv == null) {
-        TurnHint("Clockwise ↻ turns it in (${adj.inWord}). Counter-clockwise ↺ turns it out (${adj.outWord}).", ok = false)
+        TurnHint("Clockwise ↻ turns it in (${adj.a.inWord}). Counter-clockwise ↺ turns it out (${adj.a.outWord}).", ok = false)
     } else if (v == pv) {
         TurnHint("Matches \"${active.name}\".", ok = true)
     } else {
         val n = kotlin.math.abs(v - pv)
         val dir = if (pv < v) "clockwise" else "counter-clockwise"
-        TurnHint("To match \"${active.name}\", turn the ${adj.part} $n ${if (n == 1) "click" else "clicks"} $dir to $pv.", ok = false)
+        TurnHint("To match \"${active.name}\", turn the ${adj.a.part} $n ${if (n == 1) "click" else "clicks"} $dir to $pv.", ok = false)
     }
     Spacer(Modifier.height(12.dp))
     SheetButtons(if (pv != null) "Reset to $pv" else "Reset", pv != null && pv != v, { pv?.let { onChange(adj, it) } }, "Done", onDone)
 }
 
 @Composable
-private fun AirSheet(fork: Boolean, setup: Setup, active: Profile?, onChange: (Setup) -> Unit, onDone: () -> Unit) {
-    val v = if (fork) setup.forkPsi else setup.shockPsi
-    val pv = active?.setup?.let { if (fork) it.forkPsi else it.shockPsi }
-    val step = if (fork) 1 else 5
-    val (lo, hi) = if (fork) 50 to 130 else 100 to 320
-    fun set(x: Int) { val c = x.coerceIn(lo, hi); onChange(if (fork) setup.copy(forkPsi = c) else setup.copy(shockPsi = c)) }
+private fun AirSheet(kit: Kit, fork: Boolean, setup: Setup, active: Profile?, onChange: (Setup) -> Unit, onDone: () -> Unit) {
+    val part = kit.part(fork)
+    val v = setup.psi(fork)
+    val pv = active?.setup?.psi(fork)
+    val step = part.sag.psiStep
+    fun set(x: Int) { onChange(setup.withPsi(kit, fork, x)) }
     SheetTitle(if (fork) "Fork air" else "Shock air")
-    Text(
-        if (fork) "Schrader valve under the orange cap, top of the left leg" else "Schrader valve on the EVOL air can",
-        fontSize = 12.5.sp, color = Avx.c.ink2,
-    )
+    Text(part.airWhere, fontSize = 12.5.sp, color = Avx.c.ink2)
     Spacer(Modifier.height(18.dp))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         StepButton("− $step", "softer", Modifier.weight(1f)) { set(v - step) }
@@ -1084,8 +979,9 @@ private fun AirSheet(fork: Boolean, setup: Setup, active: Profile?, onChange: (S
         StepButton("+ $step", "firmer", Modifier.weight(1f)) { set(v + step) }
     }
     Spacer(Modifier.height(14.dp))
+    val sagMm = part.sag.strokeMm * part.sag.targetPct / 100
     Text(
-        if (fork) "Target sag 17.5%, about 1.10\" (28 mm) of stanchion." else "Target sag 28.5%, about 0.62\" of shaft.",
+        "Target sag ${part.sag.targetPct}%, about ${"%.2f".format(sagMm / 25.4)}\" (${"%.0f".format(sagMm)} mm) of ${part.sag.what}.",
         fontSize = 13.sp, color = Avx.c.ink,
     )
     Text(
@@ -1103,8 +999,8 @@ private fun AirSheet(fork: Boolean, setup: Setup, active: Profile?, onChange: (S
 }
 
 @Composable
-private fun RiderSheet(setup: Setup, onChange: (Setup) -> Unit, onDone: () -> Unit) {
-    val base = baseline(setup.weightLbs, setup.style, setup.wheel)
+private fun RiderSheet(kit: Kit, setup: Setup, onChange: (Setup) -> Unit, onDone: () -> Unit) {
+    val base = baseline(kit, setup.weightLbs, setup.style, setup.wheel, setup)
     SheetTitle("Rider and bike")
     Spacer(Modifier.height(12.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1124,23 +1020,25 @@ private fun RiderSheet(setup: Setup, onChange: (Setup) -> Unit, onDone: () -> Un
     Spacer(Modifier.height(10.dp))
     Lbl("Rear wheel")
     Spacer(Modifier.height(6.dp))
-    Segmented(listOf("29" to "29\" (stock)", "mullet" to "27.5\" mullet"), setup.wheel) { onChange(setup.copy(wheel = it)) }
+    Segmented(kit.bike.wheels.map { it to (if (it == "mullet") "27.5\" mullet" else if (it == kit.bike.wheels.first()) "$it\" (stock)" else "$it\"") }, setup.wheel) { onChange(setup.copy(wheel = it)) }
     if (setup.wheel == "mullet") {
         Text("Also set the wheel size in Avinox Ride.", fontSize = 12.5.sp, color = Avx.c.warn, modifier = Modifier.padding(top = 6.dp))
     }
     Spacer(Modifier.height(14.dp))
     Lbl("Suggested start")
     Text(
-        "Fork ${base.forkPsi} psi · HSC ${base.forkHsc} · LSC ${base.forkLsc} · HSR ${base.forkHsr} · LSR ${base.forkLsr}\n" +
-            "Shock ${base.shockPsi} psi · LSC ${base.shockLsc} · LSR ${base.shockLsr}",
+        listOf(true, false).joinToString("\n") { f ->
+            "${if (f) "Fork" else "Shock"} ${base.psi(f)} psi · " + kit.adjs.filter { it.fork == f }.joinToString(" · ") { "${it.a.short} ${base.get(it)}" }
+        },
         style = AvxType.mono, color = Avx.c.ink2, modifier = Modifier.padding(top = 2.dp),
     )
     Spacer(Modifier.height(12.dp))
-    SheetButtons("Set dials to this", true, { onChange(base.copy(shockLever = setup.shockLever)); onDone() }, "Done", onDone)
+    SheetButtons("Set dials to this", true, { onChange(base.copy(lever = setup.lever)); onDone() }, "Done", onDone)
 }
 
 @Composable
 private fun ProfileSheet(
+    kit: Kit,
     profiles: List<Profile>,
     activeName: String,
     changes: List<Change>,
@@ -1182,7 +1080,7 @@ private fun ProfileSheet(
                 Column(Modifier.weight(1f)) {
                     Text(p.name, fontWeight = FontWeight.SemiBold, color = if (on) Avx.c.accent else Avx.c.ink)
                     Text(
-                        "Fork ${p.setup.forkPsi} psi · ${p.setup.forkHsc}/${p.setup.forkLsc}/${p.setup.forkHsr}/${p.setup.forkLsr}  ·  Shock ${p.setup.shockPsi} psi · ${p.setup.shockLsc}/${p.setup.shockLsr}",
+                        "Fork ${p.setup.forkPsi} psi · ${p.setup.dialsText(kit, true)}  ·  Shock ${p.setup.shockPsi} psi · ${p.setup.dialsText(kit, false)}",
                         style = AvxType.mono, fontSize = 11.sp, color = Avx.c.ink2,
                     )
                 }
@@ -1196,7 +1094,7 @@ private fun ProfileSheet(
         OutlinedButton(onClick = onSaveNew, modifier = Modifier.weight(1f).height(46.dp)) { Text("Save as new…") }
         OutlinedButton(onClick = onDetach, enabled = hasActive, modifier = Modifier.weight(1f).height(46.dp)) { Text("No profile") }
     }
-    Text("Fork values read HSC/LSC/HSR/LSR, shock LSC/LSR, in clicks out.", fontSize = 11.5.sp,
+    Text("Fork values read ${dialNames(kit, true)}, shock ${dialNames(kit, false)}, in clicks out.", fontSize = 11.5.sp,
         color = Avx.c.mute, modifier = Modifier.padding(top = 8.dp))
 
     confirmDelete?.let { p ->
@@ -1211,12 +1109,12 @@ private fun ProfileSheet(
 }
 
 @Composable
-private fun DiagnoseSheet(onApply: (Symptom) -> Unit) {
+private fun DiagnoseSheet(kit: Kit, onApply: (Symptom) -> Unit) {
     var picked by remember { mutableStateOf<Symptom?>(null) }
     SheetTitle("What does it feel like?")
     Spacer(Modifier.height(10.dp))
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SYMPTOMS.forEach { s ->
+        SYMPTOMS.filter { it.fits(kit) }.forEach { s ->
             val on = picked?.id == s.id
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
@@ -1229,9 +1127,9 @@ private fun DiagnoseSheet(onApply: (Symptom) -> Unit) {
                 if (on) {
                     Spacer(Modifier.height(4.dp))
                     Text(s.summary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Avx.c.ink)
-                    Text(s.remedy, fontSize = 13.sp, color = Avx.c.ink2)
+                    Text(s.remedy(kit), fontSize = 13.sp, color = Avx.c.ink2)
                     Spacer(Modifier.height(8.dp))
-                    Button(onClick = { onApply(s) }, contentPadding = PaddingValues(horizontal = 14.dp), shape = RoundedCornerShape(12.dp)) { Text("Apply: ${s.action}") }
+                    Button(onClick = { onApply(s) }, contentPadding = PaddingValues(horizontal = 14.dp), shape = RoundedCornerShape(12.dp)) { Text("Apply: ${s.action(kit)}") }
                 }
             }
         }
@@ -1239,17 +1137,19 @@ private fun DiagnoseSheet(onApply: (Symptom) -> Unit) {
 }
 
 @Composable
-private fun CompareDialog(current: Setup, profiles: List<Profile>, onDismiss: () -> Unit) {
+private fun CompareDialog(kit: Kit, current: Setup, profiles: List<Profile>, onDismiss: () -> Unit) {
     val options = listOf(Profile("Current dials", current)) + profiles
     var a by remember { mutableStateOf(0) }
     var b by remember { mutableStateOf(if (options.size > 1) 1 else 0) }
     val pa = options[a.coerceIn(0, options.lastIndex)].setup
     val pb = options[b.coerceIn(0, options.lastIndex)].setup
-    val rows = listOf(
-        Triple("Fork air", pa.forkPsi, pb.forkPsi), Triple("Fork HSC", pa.forkHsc, pb.forkHsc), Triple("Fork LSC", pa.forkLsc, pb.forkLsc),
-        Triple("Fork HSR", pa.forkHsr, pb.forkHsr), Triple("Fork LSR", pa.forkLsr, pb.forkLsr),
-        Triple("Shock air", pa.shockPsi, pb.shockPsi), Triple("Shock LSC", pa.shockLsc, pb.shockLsc), Triple("Shock LSR", pa.shockLsr, pb.shockLsr),
-    )
+    val rows = buildList {
+        add(Triple("Fork air", pa.forkPsi, pb.forkPsi))
+        kit.adjs.filter { it.fork }.forEach { add(Triple(it.label, pa.get(it), pb.get(it))) }
+        add(Triple("Shock air", pa.shockPsi, pb.shockPsi))
+        kit.adjs.filter { !it.fork }.forEach { add(Triple(it.label, pa.get(it), pb.get(it))) }
+    }
+    val rebound = kit.adjs.filter { it.rebound }.map { it.label }.toSet()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Compare setups") },
@@ -1271,7 +1171,7 @@ private fun CompareDialog(current: Setup, profiles: List<Profile>, onDismiss: ()
                     val word = when {
                         d == 0 -> "same"
                         psi -> if (d > 0) "+$d psi" else "$d psi"
-                        else -> if (label.endsWith("HSR") || label.endsWith("LSR")) { if (d > 0) "$d faster" else "${-d} slower" } else if (d > 0) "$d softer" else "${-d} firmer"
+                        else -> if (label in rebound) { if (d > 0) "$d faster" else "${-d} slower" } else if (d > 0) "$d softer" else "${-d} firmer"
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(label, Modifier.weight(1.2f), style = MaterialTheme.typography.bodySmall)
@@ -1290,20 +1190,20 @@ private fun CompareDialog(current: Setup, profiles: List<Profile>, onDismiss: ()
 
 @Composable
 private fun SagSheet(
-    fork: Boolean, setup: Setup, reading: SagReading?,
+    kit: Kit, fork: Boolean, setup: Setup, reading: SagReading?,
     onReading: (SagReading?) -> Unit, onSetPsi: (Setup) -> Unit, onSwitch: (Boolean) -> Unit, onDone: () -> Unit,
 ) {
     val c = Avx.c
-    val spec = if (fork) SAG_FORK else SAG_SHOCK
-    val psiNow = if (fork) setup.forkPsi else setup.shockPsi
-    val targetMm = spec.stroke * spec.target / 100
+    val spec = kit.part(fork).sag
+    val psiNow = setup.psi(fork)
+    val targetMm = spec.strokeMm * spec.targetPct / 100
     val st = sagState(spec, reading, psiNow)
     fun record(mm: Double) {
-        val v = (Math.round(mm / spec.mmStep) * spec.mmStep).coerceIn(0.0, spec.stroke.toDouble())
+        val v = (Math.round(mm / spec.mmStep) * spec.mmStep).coerceIn(0.0, spec.strokeMm.toDouble())
         onReading(if (v <= 0) null else SagReading(v, psiNow, java.time.LocalDate.now().toString()))
     }
     SheetTitle("Sag")
-    Text("Target ${spec.target}% = ${"%.1f".format(targetMm)} mm (${"%.2f".format(targetMm / 25.4)}\") of ${spec.what}", fontSize = 12.5.sp, color = c.ink2)
+    Text("Target ${spec.targetPct}% = ${"%.1f".format(targetMm)} mm (${"%.2f".format(targetMm / 25.4)}\") of ${spec.what}", fontSize = 12.5.sp, color = c.ink2)
     Spacer(Modifier.height(10.dp))
     Segmented(listOf("fork" to "Fork", "shock" to "Shock"), if (fork) "fork" else "shock") { onSwitch(it == "fork") }
     Spacer(Modifier.height(16.dp))
@@ -1328,7 +1228,7 @@ private fun SagSheet(
         st.stale -> TurnHint("Measured at ${st.measuredPsi} psi; the air is now $psiNow psi.", ok = false)
         st.ok -> TurnHint("${"%.1f".format(st.pct)}% is on target.", ok = true)
         else -> TurnHint(
-            "${if (st.pct > spec.target) "Sag above target" else "Sag below target"}. About ${st.suggestPsi} psi " +
+            "${if (st.pct > spec.targetPct) "Sag above target" else "Sag below target"}. About ${st.suggestPsi} psi " +
                 "(${if (st.suggestPsi > psiNow) "+" else "−"}${kotlin.math.abs(st.suggestPsi - psiNow)}).",
             ok = false,
         )
@@ -1339,7 +1239,7 @@ private fun SagSheet(
     val canSet = st != null && !st.ok && !st.stale && st.suggestPsi != psiNow
     if (canSet) {
         SheetButtons("Clear", true, { onReading(null) }, "Set ${st!!.suggestPsi} psi") {
-            onSetPsi(if (fork) setup.copy(forkPsi = st.suggestPsi) else setup.copy(shockPsi = st.suggestPsi))
+            onSetPsi(setup.withPsi(kit, fork, st.suggestPsi))
         }
     } else {
         SheetButtons("Clear", reading != null, { onReading(null) }, "Done", onDone)
@@ -1349,7 +1249,7 @@ private fun SagSheet(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AskSheet(
-    setup: Setup, feel: String, busy: Boolean, answer: AiAnswer?, error: String?, enabled: Boolean,
+    kit: Kit, setup: Setup, feel: String, busy: Boolean, answer: AiAnswer?, error: String?, enabled: Boolean,
     keyStatus: AiKeyStatus?, keyBusy: Boolean, keyError: String?, onKey: (String?) -> Unit,
     onFeel: (String) -> Unit, onAsk: () -> Unit, onApply: (List<AiChange>) -> Unit, onClear: () -> Unit,
 ) {
@@ -1383,7 +1283,7 @@ private fun AskSheet(
         if (keyOff) Text("Ask AI is off: no API key.", fontSize = 12.5.sp, color = c.ink2, modifier = Modifier.padding(top = 6.dp))
         error?.let { Text(it, fontSize = 13.sp, color = c.warn, modifier = Modifier.padding(top = 10.dp)) }
         answer?.let { a ->
-            val live = a.changes.filter { setup.getSetting(it.setting) != it.to }
+            val live = a.changes.filter { setup.getSetting(kit, it.setting) != it.to }
             Spacer(Modifier.height(12.dp))
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.panel2).border(1.dp, c.line, RoundedCornerShape(14.dp)).padding(12.dp),
@@ -1392,14 +1292,14 @@ private fun AskSheet(
                 Text(a.summary, fontSize = 13.5.sp, color = c.ink)
                 if (a.changes.isEmpty()) Text("No dial changes suggested.", fontSize = 12.5.sp, color = c.ink2)
                 a.changes.forEach { ch ->
-                    val done = setup.getSetting(ch.setting) == ch.to
+                    val done = setup.getSetting(kit, ch.setting) == ch.to
                     Column(Modifier.fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(ch.label, fontWeight = FontWeight.Bold, color = if (done) c.mute else c.ink)
                             Spacer(Modifier.width(8.dp))
                             Text("${ch.from} → ${ch.to}${if (ch.unit == "psi") " psi" else ""}", style = AvxType.num(15), color = if (done) c.mute else c.warn)
                         }
-                        Text(if (done) "applied" else turnWords(ch.setting, ch.from, ch.to), style = AvxType.mono, fontSize = 11.sp, color = c.ink2)
+                        Text(if (done) "applied" else turnWords(kit, ch.setting, ch.from, ch.to), style = AvxType.mono, fontSize = 11.sp, color = c.ink2)
                         Text(ch.why, fontSize = 12.5.sp, color = c.ink2)
                     }
                 }

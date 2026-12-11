@@ -4,6 +4,9 @@ import android.content.Context
 import io.github.pr0zak.avinoxsync.SecretStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import io.github.pr0zak.avinoxsync.suspension.Catalog
+import io.github.pr0zak.avinoxsync.suspension.Kit
+import io.github.pr0zak.avinoxsync.suspension.kit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -33,38 +36,48 @@ object AskAi {
     /** An error to show as is. */
     class Failure(message: String) : Exception(message)
 
-    private class Spec(val label: String, val side: String, val key: String, val lo: Int, val hi: Int, val unit: String)
+    private class Spec(val label: String, val side: String, val key: String, val lo: Int, val hi: Int, val unit: String, val step: Int)
 
-    private val SETTINGS = linkedMapOf(
-        "fork_psi" to Spec("Fork air", "fork", "psi", 50, 130, "psi"),
-        "fork_hsc" to Spec("Fork HSC", "fork", "hsc", 0, 8, "clicks"),
-        "fork_lsc" to Spec("Fork LSC", "fork", "lsc", 0, 16, "clicks"),
-        "fork_hsr" to Spec("Fork HSR", "fork", "hsr", 0, 8, "clicks"),
-        "fork_lsr" to Spec("Fork LSR", "fork", "lsr", 0, 16, "clicks"),
-        "shock_psi" to Spec("Shock air", "shock", "psi", 100, 320, "psi"),
-        "shock_lsc" to Spec("Shock LSC", "shock", "lsc", 0, 10, "clicks"),
-        "shock_lsr" to Spec("Shock LSR", "shock", "lsr", 0, 14, "clicks"),
-    )
+    /** Air and every click adjuster of the bike's fork and shock, with their ranges. */
+    private fun settings(kit: Kit): LinkedHashMap<String, Spec> {
+        val out = LinkedHashMap<String, Spec>()
+        for (fork in listOf(true, false)) {
+            val part = kit.part(fork)
+            val side = if (fork) "fork" else "shock"
+            val name = if (fork) "Fork" else "Shock"
+            out["${side}_psi"] = Spec("$name air", side, "psi", part.sag.psiLo, part.sag.psiHi, "psi", part.sag.psiStep)
+            kit.adjs.filter { it.fork == fork }.forEach { a ->
+                out[a.key] = Spec(a.label, side, a.a.id, 0, a.max ?: 99, "clicks", 1)
+            }
+        }
+        return out
+    }
 
-    private const val FORK_TRAVEL_MM = 160
-    private const val SHOCK_STROKE_MM = 55
+    /** The system prompt for this bike's parts. */
+    internal fun systemPrompt(kit: Kit): String {
+        val specs = settings(kit)
+        fun part(fork: Boolean): String {
+            val p = kit.part(fork)
+            val side = if (fork) "fork" else "shock"
+            val head = if (fork) "Fork: ${p.name}${p.travelMm?.let { ", $it mm travel" } ?: ""}, air spring. Target sag about ${p.sag.targetPct}%."
+                else "Shock: ${p.name}${kit.bike.shockSize?.let { ", $it mm" } ?: ""} (${p.sag.strokeMm} mm stroke). Target sag about ${p.sag.targetPct}%."
+            val psi = specs.getValue("${side}_psi")
+            val lines = mutableListOf(head, "- ${side}_psi: air pressure, ${psi.lo}-${psi.hi} psi, set in ${psi.step} psi steps.")
+            kit.adjs.filter { it.fork == fork }.forEach { a ->
+                val range = a.max?.let { "0-$it clicks" } ?: "clicks (the maker does not publish how many)"
+                lines += "- ${a.key}: $range. ${a.a.what}"
+            }
+            if (!fork) p.lever?.let { l -> lines += "- The ${l.label.lowercase()} (${l.positions.joinToString("/")}) is a riding switch; never change it." }
+            return lines.joinToString("\n")
+        }
+        val wheels = if ("mullet" in kit.bike.wheels) "29\" wheels stock (a 27.5\" rear \"mullet\" is possible)" else "29\" wheels"
+        return """You are a mountain-bike suspension tuner helping one rider set up their e-MTB. The rider describes how they want the bike to feel; you suggest a few concrete changes to the settings below and explain each in plain words.
 
-    private val SYSTEM_PROMPT = """You are a mountain-bike suspension tuner helping one rider set up their e-MTB. The rider describes how they want the bike to feel; you suggest a few concrete changes to the settings below and explain each in plain words.
+The bike: ${kit.bike.name}, a full-power e-MTB (DJI Avinox motor, up to 120 Nm in boost), $wheels${kit.bike.rearTravelMm?.let { ", $it mm rear travel" } ?: ""}.
 
-The bike: a full-power e-MTB (DJI Avinox motor, up to 120 Nm in boost), 29" wheels stock (a 27.5" rear "mullet" is possible), 150 mm rear travel.
+${part(true)}
 
-Fork: FOX 36 Factory GRIP X2, $FORK_TRAVEL_MM mm travel, air spring. Target sag 15-20%.
-- fork_psi: air pressure, 50-130 psi, set in 1 psi steps.
-- fork_hsc: high-speed compression, 0-8 clicks. Square-edge hits, rocks, drops.
-- fork_lsc: low-speed compression, 0-16 clicks. Brake dive, support in berms and pumps.
-- fork_hsr: high-speed rebound, 0-8 clicks. Recovery from deep hits.
-- fork_lsr: low-speed rebound, 0-16 clicks. Tracking over chatter and roots.
-
-Shock: FOX Float X Factory EVOL, 185x55 mm ($SHOCK_STROKE_MM mm stroke). Target sag 25-30%.
-- shock_psi: air pressure, 100-320 psi, set in 5 psi steps.
-- shock_lsc: open-mode compression, 0-10 clicks. Pedal support, squat under motor torque.
-- shock_lsr: rebound, 0-14 clicks.
-- The climb lever (OPEN/FIRM) is a riding switch; never change it.
+${part(false)}
 
 Every click value is counted OUT from fully closed (clockwise). More clicks means softer compression or faster rebound; fewer clicks means firmer compression or slower rebound. Say "clockwise" (firmer/slower) or "counter-clockwise" (softer/faster) when you explain.
 
@@ -77,9 +90,10 @@ How to tune:
 - If the request contradicts itself, explain the trade-off and pick the best compromise.
 - Return only settings whose value actually changes, using the absolute new value.
 """
+    }
 
     /** The answer's JSON schema. */
-    private val SCHEMA: Map<String, Any> = mapOf(
+    private fun schema(kit: Kit): Map<String, Any> = mapOf(
         "type" to "object",
         "additionalProperties" to false,
         "required" to listOf("summary", "changes", "notes"),
@@ -92,7 +106,7 @@ How to tune:
                     "additionalProperties" to false,
                     "required" to listOf("setting", "to", "why"),
                     "properties" to mapOf(
-                        "setting" to mapOf("type" to "string", "enum" to SETTINGS.keys.toList()),
+                        "setting" to mapOf("type" to "string", "enum" to settings(kit).keys.toList()),
                         "to" to mapOf("type" to "integer", "description" to "The new absolute value (psi or clicks out)."),
                         "why" to mapOf("type" to "string", "description" to "One or two sentences: what the rider will feel."),
                     ),
@@ -160,16 +174,17 @@ How to tune:
         val allowed = synchronized(this@AskAi) { if (usedToday(context) >= DAILY_LIMIT) false else { countUse(context); true } }
         if (!allowed) throw Failure("Daily Ask AI limit reached ($DAILY_LIMIT).")
 
+        val kit = Catalog.load(context).kit(setup.optString("bike").ifBlank { null })
         val body = JSONObject()
             .put("model", MODEL)
             .put("max_tokens", 16000)
-            .put("system", SYSTEM_PROMPT)
+            .put("system", systemPrompt(kit))
             .put("messages", JSONArray().put(JSONObject()
                 .put("role", "user")
-                .put("content", "Current setup:\n${describe(setup)}\n\nThe feel I want:\n$wish")))
+                .put("content", "Current setup:\n${describe(setup, kit)}\n\nThe feel I want:\n$wish")))
             .put("output_config", JSONObject()
                 .put("effort", "medium")
-                .put("format", JSONObject().put("type", "json_schema").put("schema", JSONObject(SCHEMA))))
+                .put("format", JSONObject().put("type", "json_schema").put("schema", JSONObject(schema(kit)))))
             // A request the model declines is retried on a fallback model.
             .put("fallbacks", "default")
         val (code, text) = try {
@@ -195,7 +210,7 @@ How to tune:
         val notes = o.optJSONArray("notes") ?: JSONArray()
         Answer(
             o.optString("summary"),
-            clean((0 until changes.length()).mapNotNull { changes.optJSONObject(it) }, setup),
+            clean((0 until changes.length()).mapNotNull { changes.optJSONObject(it) }, setup, kit),
             (0 until notes.length()).map { notes.optString(it) }.filter { it.isNotBlank() },
         )
     }
@@ -228,39 +243,42 @@ How to tune:
         }
     }
 
-    /** Clamp each change to its adjuster's range (shock air in 5 psi steps); drop no-ops and repeats. */
-    internal fun clean(changes: List<JSONObject>, setup: JSONObject): List<Change> {
+    /** Clamp each change to its adjuster's range (air in the part's pump steps); drop no-ops and repeats. */
+    internal fun clean(changes: List<JSONObject>, setup: JSONObject, kit: Kit): List<Change> {
+        val specs = settings(kit)
         val out = LinkedHashMap<String, Change>()
         for (c in changes) {
             val name = c.optString("setting")
-            val spec = SETTINGS[name] ?: continue
+            val spec = specs[name] ?: continue
             if (!c.has("to")) continue
             val cur = setup.optJSONObject(spec.side)?.let { if (it.has(spec.key) && !it.isNull(spec.key)) it.optInt(spec.key) else null }
             val raw = c.optDouble("to")
             if (raw.isNaN()) continue
             var to = raw.toInt().coerceIn(spec.lo, spec.hi)
-            // to / 5 never ends in .5 for a whole number, so this matches Python's round().
-            if (name == "shock_psi") to = (to / 5.0).roundToInt() * 5
+            // For a 5 psi step, to / 5 never ends in .5 for a whole number, so this matches Python's round().
+            if (spec.step > 1) to = ((to / spec.step.toDouble()).roundToInt() * spec.step).coerceIn(spec.lo, spec.hi)
             if (cur == to) continue
             out[name] = Change(name, spec.label, spec.side, spec.key, cur, to, spec.unit, c.optString("why").take(600))
         }
         return out.values.toList()
     }
 
-    private fun describe(setup: JSONObject): String {
+    private fun describe(setup: JSONObject, kit: Kit): String {
         val f = setup.optJSONObject("fork") ?: JSONObject()
         val s = setup.optJSONObject("shock") ?: JSONObject()
         // Every value is cut short: the setup may come from the dashboard, and only
         // numbers and short words belong here.
         fun v(o: JSONObject, k: String): String = if (o.has(k) && !o.isNull(k)) o.get(k).toString().take(24) else "None"
         val wheel = if (setup.optString("wheel") == "mullet") "27.5 in mullet" else "29 in"
+        fun dials(fork: Boolean, o: JSONObject) = kit.adjs.filter { it.fork == fork }.joinToString(", ") { a -> "${a.a.short} ${v(o, a.a.id)}${a.max?.let { "/$it" } ?: ""}" }
         val lines = mutableListOf(
             "Rider weight with gear: ${v(setup, "weight_lbs")} lb. Riding style: ${v(setup, "style")}. Rear wheel: $wheel.",
-            "Fork now: ${v(f, "psi")} psi, HSC ${v(f, "hsc")}/8, LSC ${v(f, "lsc")}/16, HSR ${v(f, "hsr")}/8, LSR ${v(f, "lsr")}/16.",
-            "Shock now: ${v(s, "psi")} psi, LSC ${v(s, "lsc")}/10, LSR ${v(s, "lsr")}/14, climb lever ${if (s.has("lever") && !s.isNull("lever")) v(s, "lever") else "OPEN"}.",
+            "Fork now: ${v(f, "psi")} psi, ${dials(true, f)}.",
+            "Shock now: ${v(s, "psi")} psi, ${dials(false, s)}" +
+                (kit.shock.lever?.let { l -> ", ${l.label.lowercase()} ${if (s.has("lever") && !s.isNull("lever")) v(s, "lever") else l.positions.first()}" } ?: "") + ".",
         )
         val sag = setup.optJSONObject("sag") ?: JSONObject()
-        for ((side, stroke, label) in listOf(Triple("fork", FORK_TRAVEL_MM, "Fork"), Triple("shock", SHOCK_STROKE_MM, "Shock"))) {
+        for ((side, stroke, label) in listOf(Triple("fork", kit.fork.sag.strokeMm, "Fork"), Triple("shock", kit.shock.sag.strokeMm, "Shock"))) {
             val r = sag.optJSONObject(side) ?: JSONObject()
             val mm = r.optDouble("mm")
             if (mm.isNaN() || mm <= 0) { lines += "$label sag: not measured."; continue }

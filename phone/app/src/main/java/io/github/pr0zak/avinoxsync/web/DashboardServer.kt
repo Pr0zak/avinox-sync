@@ -360,6 +360,8 @@ class DashboardServer(private val context: Context, private val host: String, va
         val existing = suspension()
         if (!payload.has("profiles") || payload.optJSONArray("profiles")?.length() == 0) payload.put("profiles", existing.optJSONArray("profiles"))
         if (!payload.has("sag") && existing.optJSONObject("sag") != null) payload.put("sag", existing.getJSONObject("sag"))
+        // The dashboard does not pick the bike yet; keep the one chosen on the phone.
+        if (!payload.has("bike") && existing.optString("bike").isNotBlank()) payload.put("bike", existing.getString("bike"))
         require(payload.optJSONObject("fork") != null && payload.optJSONObject("shock") != null) { "Missing fork or shock." }
         require(payload.optJSONArray("profiles") != null) { "Profiles must be a list." }
         require(io.github.pr0zak.avinoxsync.isValidSuspension(payload)) { "The setup is not valid." }

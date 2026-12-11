@@ -118,16 +118,18 @@ private fun SuspensionCard(s: SuspensionSummary?, onOpen: () -> Unit) {
         }
         if (s != null) {
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                AdjusterDial(s.forkLsc, s.forkLscMax, DialHue.Black, Modifier.size(92.dp), numbers = false)
-                Spacer(Modifier.width(12.dp))
+                s.forkLscMax?.let { max ->
+                    AdjusterDial(s.forkLsc, max, DialHue.Black, Modifier.size(92.dp), numbers = false)
+                    Spacer(Modifier.width(12.dp))
+                }
                 Column {
                     Text(s.profile ?: "Custom setup", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.ink)
                     Text("${s.weightLbs} lb · ${s.style} · ${s.wheel}", fontSize = 12.sp, color = c.ink2)
                     Spacer(Modifier.height(8.dp))
-                    Lbl("Fork LSC")
+                    Lbl("Fork ${s.forkLscName}")
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text("${s.forkLsc}", style = AvxType.num(22), color = c.ink)
-                        Text(" of ${s.forkLscMax} out", fontSize = 13.sp, color = c.ink2, modifier = Modifier.padding(bottom = 3.dp))
+                        Text(s.forkLscMax?.let { " of $it out" } ?: " out", fontSize = 13.sp, color = c.ink2, modifier = Modifier.padding(bottom = 3.dp))
                     }
                 }
             }

@@ -4,6 +4,8 @@ import android.content.Context
 
 /** App settings, bike sync state and the last sync result. */
 class Prefs(context: Context) {
+    /** For reading app assets (the suspension catalog) where only Prefs is at hand. */
+    val appContext: Context = context.applicationContext ?: context
     private val sp = context.getSharedPreferences("avinox_sync", Context.MODE_PRIVATE)
 
     /** Max heart rate for the zones, bpm; 0 = not set (the highest in the rides stands in). */

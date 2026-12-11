@@ -87,6 +87,8 @@ data class Adjuster(
     /** The adjuster's role on its part: hsc, lsc, hsr, lsr, … Also its key in the saved setup. */
     val id: String,
     val short: String,
+    /** How advice names it, e.g. "inner LSC knob". */
+    val name: String,
     val part: String,
     val max: Int?,
     val hue: String,
@@ -100,6 +102,12 @@ data class Adjuster(
     val what: String,
 )
 
+/** One tile on the phone screen: "air", "pair" (of = one knob of the pair), "dials" (of = single knobs) or "legend". */
+data class Tile(val type: String, val of: List<String>, val label: String)
+
+/** A row of tiles, with an optional note on where to look. */
+data class LayoutRow(val note: String?, val tiles: List<Tile>)
+
 /** One row of a pressure chart: rider weight from [min] (inclusive) to [max] lb, and the values to start from. */
 data class ChartRow(val min: Int, val max: Int, val psi: Int, val clicks: Map<String, Int>)
 
@@ -111,9 +119,17 @@ data class Part(
     val travelMm: Int?,
     val sag: Sag,
     val airLabel: String,
+    /** Where the air valve is. */
+    val airWhere: String,
     val lever: Lever?,
     val adjusters: List<Adjuster>,
     val chart: List<ChartRow>,
+    /** Air ("psi") and clicks for a new setup; empty when the catalog gives none. */
+    val default: Map<String, Int>,
+    /** The tiles on the phone screen; empty means laid out from the adjusters. */
+    val layout: List<LayoutRow>,
+    /** Extra advice by symptom id, e.g. "bottoming". */
+    val tips: Map<String, String>,
 ) {
     fun adjuster(id: String): Adjuster? = adjusters.firstOrNull { it.id == id }
 
@@ -129,7 +145,8 @@ data class Part(
                 (0 until a.length()).map { i ->
                     val j = a.getJSONObject(i)
                     Adjuster(
-                        id = j.getString("id"), short = j.getString("short"), part = j.optString("part", "knob"),
+                        id = j.getString("id"), short = j.getString("short"), name = j.optString("name").ifBlank { j.getString("short") },
+                        part = j.optString("part", "knob"),
                         max = if (j.isNull("max") || !j.has("max")) null else j.getInt("max"),
                         hue = j.optString("hue", "black"), outWord = j.getString("out"), inWord = j.getString("in"),
                         partner = j.optString("partner").ifBlank { null },
@@ -146,6 +163,27 @@ data class Part(
                 }
             } ?: emptyList()
             val ids = adj.map { it.id }
+            val layout = o.optJSONArray("layout")?.let { a ->
+                (0 until a.length()).map { i ->
+                    val r = a.getJSONObject(i)
+                    val tiles = r.getJSONArray("tiles").let { t ->
+                        (0 until t.length()).map { k ->
+                            val x = t.getJSONObject(k)
+                            val of = when (val v = x.opt("of")) {
+                                is String -> listOf(v)
+                                is org.json.JSONArray -> (0 until v.length()).map { v.getString(it) }
+                                else -> emptyList()
+                            }
+                            require(of.all { it in ids }) { "${o.optString("id")}: layout names an unknown adjuster" }
+                            Tile(x.getString("type"), of, x.optString("label"))
+                        }
+                    }
+                    LayoutRow(r.optString("note").ifBlank { null }, tiles)
+                }
+            } ?: emptyList()
+            val default = o.optJSONObject("default")?.let { d -> d.keys().asSequence().associateWith { d.getInt(it) } } ?: emptyMap()
+            require(default.keys.all { it == "psi" || it in ids }) { "${o.optString("id")}: default names an unknown adjuster" }
+            val tips = o.optJSONObject("tips")?.let { d -> d.keys().asSequence().associateWith { d.getString(it) } } ?: emptyMap()
             require(ids.size == ids.toSet().size) { "${o.optString("id")}: adjuster ids repeat" }
             for (a in adj) require(a.partner == null || a.partner in ids) { "${o.optString("id")}: ${a.id} partner ${a.partner} missing" }
             for (r in chart) require(r.clicks.keys.all { it in ids }) { "${o.optString("id")}: chart names an unknown adjuster" }
@@ -155,11 +193,15 @@ data class Part(
                 sag = Sag(s.getDouble("target_pct"), s.getInt("stroke_mm"), s.getInt("psi_step"), s.getInt("psi_lo"), s.getInt("psi_hi"),
                     s.getDouble("mm_step"), s.getString("what"), s.getString("how")),
                 airLabel = o.optString("air_label", "Air"),
+                airWhere = o.optString("air_where").ifBlank { "Air valve" },
                 lever = o.optJSONObject("lever")?.let { l ->
                     Lever(l.getString("label"), l.getJSONArray("positions").let { a -> (0 until a.length()).map { a.getString(it) } })
                 },
                 adjusters = adj,
                 chart = chart,
+                default = default,
+                layout = layout,
+                tips = tips,
             )
         }
     }

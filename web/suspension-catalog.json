@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "Bikes, forks and shocks the Suspension screen knows. Read by the phone app and the web dashboard. Click counts are clicks out from fully closed (clockwise). Sources are in docs/BIKES.md.",
+  "note": "Bikes, forks and shocks the Suspension screen knows. Read by the phone app and the web dashboard. Click counts are clicks out from fully closed (clockwise). Sources are in docs/BIKES.md. Per part: air_where (the valve), default (dials for a new setup), layout (tiles on the phone screen; optional), tips (extra advice for Diagnose; optional). Per adjuster: name (as it is called in advice), max (null when not published).",
   "bikes": [
     {
       "id": "pl-carbon-pro",
@@ -9,7 +9,10 @@
       "shock": "fox-floatx-factory",
       "rear_travel_mm": 150,
       "shock_size": "185×55",
-      "wheels": ["29", "mullet"],
+      "wheels": [
+        "29",
+        "mullet"
+      ],
       "status": "full"
     }
   ],
@@ -19,33 +22,202 @@
       "name": "FOX 36 Factory GRIP X2",
       "short": "FOX 36 GRIP X2",
       "travel_mm": 160,
-      "sag": { "target_pct": 17.5, "stroke_mm": 160, "psi_step": 1, "psi_lo": 50, "psi_hi": 130, "mm_step": 1.0, "what": "stanchion",
-        "how": "Slide the O-ring down to the seal. Get on in riding position, standing with weight on the pedals, then step off gently without compressing it. Measure seal to O-ring." },
       "air_label": "Left · air",
+      "air_where": "Schrader valve under the orange cap, top of the left leg",
+      "sag": {
+        "target_pct": 17.5,
+        "stroke_mm": 160,
+        "psi_step": 1,
+        "psi_lo": 50,
+        "psi_hi": 130,
+        "mm_step": 1.0,
+        "what": "stanchion",
+        "how": "Slide the O-ring down to the seal. Get on in riding position, standing with weight on the pedals, then step off gently without compressing it. Measure seal to O-ring."
+      },
+      "default": {
+        "psi": 94,
+        "hsc": 5,
+        "lsc": 10,
+        "hsr": 4,
+        "lsr": 6
+      },
+      "layout": [
+        {
+          "note": "Top of the fork legs, looking down from the saddle",
+          "tiles": [
+            {
+              "type": "air",
+              "label": "Left · air"
+            },
+            {
+              "type": "pair",
+              "of": "hsc",
+              "label": "Right · compression"
+            }
+          ]
+        },
+        {
+          "note": "Bottom of the right leg, looking up from below",
+          "tiles": [
+            {
+              "type": "pair",
+              "of": "hsr",
+              "label": "Rebound"
+            },
+            {
+              "type": "legend"
+            }
+          ]
+        }
+      ],
       "adjusters": [
-        { "id": "hsc", "short": "HSC", "part": "outer ring", "max": 8, "hue": "blue", "out": "softer", "in": "firmer", "partner": "lsc", "start": 5,
-          "where": "Top of the right fork leg · looking down from the saddle", "what": "High-speed compression: square-edge hits, rocks and drops." },
-        { "id": "lsc", "short": "LSC", "part": "inner knob", "max": 16, "hue": "black", "out": "softer", "in": "firmer", "partner": "hsc", "start": 10,
-          "where": "Top of the right fork leg · looking down from the saddle", "what": "Low-speed compression: brake dive and support in berms." },
-        { "id": "hsr", "short": "HSR", "part": "outer ring", "max": 8, "hue": "red", "out": "faster", "in": "slower", "partner": "lsr",
-          "where": "Bottom of the right fork leg · looking up from below", "what": "High-speed rebound: how the fork recovers from deep hits." },
-        { "id": "lsr", "short": "LSR", "part": "inner knob", "max": 16, "hue": "red", "out": "faster", "in": "slower", "partner": "hsr",
-          "where": "Bottom of the right fork leg · looking up from below", "what": "Low-speed rebound: tracking over chatter and roots." }
+        {
+          "id": "hsc",
+          "short": "HSC",
+          "name": "outer HSC ring",
+          "part": "outer ring",
+          "max": 8,
+          "hue": "blue",
+          "out": "softer",
+          "in": "firmer",
+          "partner": "lsc",
+          "start": 5,
+          "where": "Top of the right fork leg · looking down from the saddle",
+          "what": "High-speed compression: square-edge hits, rocks and drops."
+        },
+        {
+          "id": "lsc",
+          "short": "LSC",
+          "name": "inner LSC knob",
+          "part": "inner knob",
+          "max": 16,
+          "hue": "black",
+          "out": "softer",
+          "in": "firmer",
+          "partner": "hsc",
+          "start": 10,
+          "where": "Top of the right fork leg · looking down from the saddle",
+          "what": "Low-speed compression: brake dive and support in berms."
+        },
+        {
+          "id": "hsr",
+          "short": "HSR",
+          "name": "outer HSR ring",
+          "part": "outer ring",
+          "max": 8,
+          "hue": "red",
+          "out": "faster",
+          "in": "slower",
+          "partner": "lsr",
+          "where": "Bottom of the right fork leg · looking up from below",
+          "what": "High-speed rebound: how the fork recovers from deep hits."
+        },
+        {
+          "id": "lsr",
+          "short": "LSR",
+          "name": "inner LSR knob",
+          "part": "inner knob",
+          "max": 16,
+          "hue": "red",
+          "out": "faster",
+          "in": "slower",
+          "partner": "hsr",
+          "where": "Bottom of the right fork leg · looking up from below",
+          "what": "Low-speed rebound: tracking over chatter and roots."
+        }
       ],
       "chart": [
-        { "min": 120, "max": 130, "psi": 71, "lsr": 9, "hsr": 8 },
-        { "min": 130, "max": 140, "psi": 76, "lsr": 8, "hsr": 7 },
-        { "min": 140, "max": 150, "psi": 81, "lsr": 7, "hsr": 7 },
-        { "min": 150, "max": 160, "psi": 85, "lsr": 7, "hsr": 6 },
-        { "min": 160, "max": 170, "psi": 90, "lsr": 7, "hsr": 6 },
-        { "min": 170, "max": 180, "psi": 95, "lsr": 7, "hsr": 5 },
-        { "min": 180, "max": 190, "psi": 99, "lsr": 6, "hsr": 4 },
-        { "min": 190, "max": 200, "psi": 104, "lsr": 5, "hsr": 4 },
-        { "min": 200, "max": 210, "psi": 109, "lsr": 4, "hsr": 3 },
-        { "min": 210, "max": 220, "psi": 113, "lsr": 3, "hsr": 2 },
-        { "min": 220, "max": 230, "psi": 115, "lsr": 3, "hsr": 1 },
-        { "min": 230, "max": 240, "psi": 117, "lsr": 2, "hsr": 0 },
-        { "min": 240, "max": 260, "psi": 120, "lsr": 1, "hsr": 0 }
+        {
+          "min": 120,
+          "max": 130,
+          "psi": 71,
+          "lsr": 9,
+          "hsr": 8
+        },
+        {
+          "min": 130,
+          "max": 140,
+          "psi": 76,
+          "lsr": 8,
+          "hsr": 7
+        },
+        {
+          "min": 140,
+          "max": 150,
+          "psi": 81,
+          "lsr": 7,
+          "hsr": 7
+        },
+        {
+          "min": 150,
+          "max": 160,
+          "psi": 85,
+          "lsr": 7,
+          "hsr": 6
+        },
+        {
+          "min": 160,
+          "max": 170,
+          "psi": 90,
+          "lsr": 7,
+          "hsr": 6
+        },
+        {
+          "min": 170,
+          "max": 180,
+          "psi": 95,
+          "lsr": 7,
+          "hsr": 5
+        },
+        {
+          "min": 180,
+          "max": 190,
+          "psi": 99,
+          "lsr": 6,
+          "hsr": 4
+        },
+        {
+          "min": 190,
+          "max": 200,
+          "psi": 104,
+          "lsr": 5,
+          "hsr": 4
+        },
+        {
+          "min": 200,
+          "max": 210,
+          "psi": 109,
+          "lsr": 4,
+          "hsr": 3
+        },
+        {
+          "min": 210,
+          "max": 220,
+          "psi": 113,
+          "lsr": 3,
+          "hsr": 2
+        },
+        {
+          "min": 220,
+          "max": 230,
+          "psi": 115,
+          "lsr": 3,
+          "hsr": 1
+        },
+        {
+          "min": 230,
+          "max": 240,
+          "psi": 117,
+          "lsr": 2,
+          "hsr": 0
+        },
+        {
+          "min": 240,
+          "max": 260,
+          "psi": 120,
+          "lsr": 1,
+          "hsr": 0
+        }
       ]
     }
   ],
@@ -54,29 +226,156 @@
       "id": "fox-floatx-factory",
       "name": "FOX Float X Factory EVOL",
       "short": "Float X",
-      "sag": { "target_pct": 28.5, "stroke_mm": 55, "psi_step": 5, "psi_lo": 100, "psi_hi": 320, "mm_step": 0.5, "what": "shaft",
-        "how": "Climb switch OPEN. Slide the O-ring to the air-can seal, sit in riding position for a few seconds, step off gently. Measure seal to O-ring." },
-      "lever": { "label": "Climb switch", "positions": ["OPEN", "FIRM"] },
+      "air_where": "Schrader valve on the EVOL air can",
+      "sag": {
+        "target_pct": 28.5,
+        "stroke_mm": 55,
+        "psi_step": 5,
+        "psi_lo": 100,
+        "psi_hi": 320,
+        "mm_step": 0.5,
+        "what": "shaft",
+        "how": "Climb switch OPEN. Slide the O-ring to the air-can seal, sit in riding position for a few seconds, step off gently. Measure seal to O-ring."
+      },
+      "lever": {
+        "label": "Climb switch",
+        "positions": [
+          "OPEN",
+          "FIRM"
+        ]
+      },
+      "default": {
+        "psi": 195,
+        "lsc": 5,
+        "lsr": 6
+      },
+      "layout": [
+        {
+          "tiles": [
+            {
+              "type": "air",
+              "label": "Air"
+            },
+            {
+              "type": "dials",
+              "of": [
+                "lsc",
+                "lsr"
+              ],
+              "label": "Dials"
+            }
+          ]
+        }
+      ],
+      "tips": {
+        "bottoming": "For the Float X, add a 0.2 or 0.4 in³ volume spacer to the EVOL air sleeve."
+      },
       "adjusters": [
-        { "id": "lsc", "short": "LSC", "part": "knob", "max": 10, "hue": "blue", "out": "softer", "in": "firmer", "start": 5,
-          "where": "Blue dial beside the climb switch on the shock", "what": "Open-mode compression: pedal support and squat under motor torque." },
-        { "id": "lsr", "short": "LSR", "part": "knob", "max": 14, "hue": "red", "out": "faster", "in": "slower",
-          "where": "Red knob on the shock eyelet", "what": "Rebound: how fast the rear wheel comes back to the ground." }
+        {
+          "id": "lsc",
+          "short": "LSC",
+          "name": "blue LSC dial",
+          "part": "knob",
+          "max": 10,
+          "hue": "blue",
+          "out": "softer",
+          "in": "firmer",
+          "start": 5,
+          "where": "Blue dial beside the climb switch on the shock",
+          "what": "Open-mode compression: pedal support and squat under motor torque."
+        },
+        {
+          "id": "lsr",
+          "short": "LSR",
+          "name": "red rebound knob",
+          "part": "knob",
+          "max": 14,
+          "hue": "red",
+          "out": "faster",
+          "in": "slower",
+          "where": "Red knob on the shock eyelet",
+          "what": "Rebound: how fast the rear wheel comes back to the ground."
+        }
       ],
       "chart": [
-        { "min": 120, "max": 130, "psi": 135, "lsr": 9 },
-        { "min": 130, "max": 140, "psi": 145, "lsr": 8 },
-        { "min": 140, "max": 150, "psi": 155, "lsr": 8 },
-        { "min": 150, "max": 160, "psi": 165, "lsr": 7 },
-        { "min": 160, "max": 170, "psi": 175, "lsr": 7 },
-        { "min": 170, "max": 180, "psi": 185, "lsr": 7 },
-        { "min": 180, "max": 190, "psi": 195, "lsr": 6 },
-        { "min": 190, "max": 200, "psi": 205, "lsr": 6 },
-        { "min": 200, "max": 210, "psi": 215, "lsr": 5 },
-        { "min": 210, "max": 220, "psi": 225, "lsr": 4 },
-        { "min": 220, "max": 230, "psi": 235, "lsr": 4 },
-        { "min": 230, "max": 240, "psi": 245, "lsr": 3 },
-        { "min": 240, "max": 260, "psi": 260, "lsr": 2 }
+        {
+          "min": 120,
+          "max": 130,
+          "psi": 135,
+          "lsr": 9
+        },
+        {
+          "min": 130,
+          "max": 140,
+          "psi": 145,
+          "lsr": 8
+        },
+        {
+          "min": 140,
+          "max": 150,
+          "psi": 155,
+          "lsr": 8
+        },
+        {
+          "min": 150,
+          "max": 160,
+          "psi": 165,
+          "lsr": 7
+        },
+        {
+          "min": 160,
+          "max": 170,
+          "psi": 175,
+          "lsr": 7
+        },
+        {
+          "min": 170,
+          "max": 180,
+          "psi": 185,
+          "lsr": 7
+        },
+        {
+          "min": 180,
+          "max": 190,
+          "psi": 195,
+          "lsr": 6
+        },
+        {
+          "min": 190,
+          "max": 200,
+          "psi": 205,
+          "lsr": 6
+        },
+        {
+          "min": 200,
+          "max": 210,
+          "psi": 215,
+          "lsr": 5
+        },
+        {
+          "min": 210,
+          "max": 220,
+          "psi": 225,
+          "lsr": 4
+        },
+        {
+          "min": 220,
+          "max": 230,
+          "psi": 235,
+          "lsr": 4
+        },
+        {
+          "min": 230,
+          "max": 240,
+          "psi": 245,
+          "lsr": 3
+        },
+        {
+          "min": 240,
+          "max": 260,
+          "psi": 260,
+          "lsr": 2
+        }
       ]
     }
   ]
