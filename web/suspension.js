@@ -190,6 +190,49 @@ function suspUseKit(bikeId, forkId, shockId) {
   }
 }
 
+/* Where a bike-and-parts setup is kept among the others: the bike id, plus the parts when one is swapped (same as the phone). */
+const suspKitKey = (k = SUSP_KIT) => k.fork.id === k.bike.fork && k.shock.id === k.bike.shock ? k.bike.id : `${k.bike.id}|${k.fork.id}|${k.shock.id}`;
+
+/* The profiles a new setup starts with (same as the phone): three for the PL Carbon Pro's own parts, else one. */
+function suspDefaultProfiles(d) {
+  const base = { weight_lbs: d.weight_lbs, style: d.style, wheel: d.wheel, fork: { ...d.fork }, shock: { ...d.shock } };
+  if (SUSP_KIT.fork.id !== "fox36-factory-gripx2" || SUSP_KIT.shock.id !== "fox-floatx-factory") return [{ name: "Standard", ...base }];
+  const fox = (name, style, fp, hsc, lsc, hsr, lsr, sp, slsc, slsr) => ({ ...base, name, style,
+    fork: { ...base.fork, psi: fp, hsc, lsc, hsr, lsr }, shock: { ...base.shock, psi: sp, lsc: slsc, lsr: slsr } });
+  return [{ name: "Standard Trail (29\")", ...base }, fox("Whistler Bike Park", "park", 101, 3, 7, 3, 5, 210, 3, 5), fox("Wet Roots & Mud", "plush", 90, 6, 12, 5, 7, 187, 7, 7)];
+}
+
+/* Switches to another bike, or a fork or shock fitted: this setup is kept, and the other one comes back as it was,
+   or starts from the suggested start for the rider. Same rules as the phone. */
+function suspPickKit(bikeId, forkId, shockId) {
+  const oldKit = SUSP_KIT, oldKey = suspKitKey();
+  const others = { ...(suspState.other_bikes || {}) };
+  const cur = { ...suspState }; delete cur.other_bikes;
+  others[oldKey] = cur;
+  suspUseKit(bikeId, forkId, shockId);
+  const key = suspKitKey(), saved = others[key];
+  delete others[key];
+  if (saved) {
+    suspState = { ...saved };
+  } else {
+    const sameBike = SUSP_KIT.bike.id === oldKit.bike.id;
+    const wheel = sameBike && SUSP_KIT.bike.wheels.includes(cur.wheel) ? cur.wheel : SUSP_KIT.bike.wheels[0];
+    const base = calculateSuspBaseline(cur.weight_lbs, cur.style, wheel, null);
+    // A fork or shock swapped on the same bike: the other part keeps its settings.
+    for (const side of ["fork", "shock"]) if (sameBike && SUSP_KIT[side].id === oldKit[side].id) base[side] = { ...cur[side] };
+    suspState = { weight_lbs: cur.weight_lbs, style: cur.style, wheel, fork: base.fork, shock: base.shock, sag: {}, active_profile: "custom", profiles: [] };
+  }
+  suspState.bike = SUSP_KIT.bike.id;
+  if (SUSP_KIT.fork.id !== SUSP_KIT.bike.fork) suspState.fork_part = SUSP_KIT.fork.id; else delete suspState.fork_part;
+  if (SUSP_KIT.shock.id !== SUSP_KIT.bike.shock) suspState.shock_part = SUSP_KIT.shock.id; else delete suspState.shock_part;
+  suspState.other_bikes = others;
+  const d = suspDefault();
+  suspFill(suspState, d);
+  if (!suspState.profiles || !suspState.profiles.length) suspState.profiles = suspDefaultProfiles(d);
+  suspState.profiles.forEach((p) => suspFill(p, d));
+  saveSuspensionData(); renderSuspensionBody();
+}
+
 const suspPart = (side) => SUSP_KIT[side];
 const suspIds = (side) => Object.keys(SUSP_ADJ).filter((id) => SUSP_ADJ[id].side === side);
 const suspOf = (id) => SUSP_ADJ[id].max != null ? `/${SUSP_ADJ[id].max}` : "";
@@ -839,9 +882,28 @@ function renderSuspensionBody() {
     result,
     suspKeyRow(ai));
 
+  // Bike: the build, and a fork or shock fitted instead of the stock one.
+  const partSelect = (side) => {
+    const stock = SUSP_KIT.bike[side], list = SUSP_CAT[side === "fork" ? "forks" : "shocks"].filter((x) => x.id === stock || x.swap);
+    return el("label", {}, el("span", { class: "note", text: side === "fork" ? "Fork fitted" : "Shock fitted" }),
+      el("select", { class: "susp-select", onchange: (e) => suspPickKit(SUSP_KIT.bike.id, side === "fork" ? e.target.value : SUSP_KIT.fork.id, side === "shock" ? e.target.value : SUSP_KIT.shock.id) },
+        ...list.map((x) => el("option", { value: x.id, text: x.id === stock ? `${x.name} (stock)` : x.name, selected: SUSP_KIT[side].id === x.id }))));
+  };
+  const fitNotes = ["fork", "shock"].map((side) => SUSP_KIT[side].id !== SUSP_KIT.bike[side] ? (SUSP_KIT.bike.fit_notes || {})[SUSP_KIT[side].id] : null).filter(Boolean);
+  const bikeCard = el("section", { class: "card" },
+    el("div", { class: "susp-row" }, el("h2", { text: "Bike" }), el("span", { class: "note", text: "Each bike and each fitted part keeps its own dials and profiles." })),
+    el("div", { class: "susp-two" },
+      el("label", {}, el("span", { class: "note", text: "Build" }),
+        el("select", { class: "susp-select", onchange: (e) => suspPickKit(e.target.value) },
+          ...SUSP_CAT.bikes.map((b) => el("option", { value: b.id, text: b.status === "full" ? b.name : `${b.name} (some settings not published)`, selected: SUSP_KIT.bike.id === b.id })))),
+      el("span", {})),
+    el("div", { class: "susp-two" }, partSelect("fork"), partSelect("shock")),
+    SUSP_KIT.bike.missing ? el("p", { class: "note", text: SUSP_KIT.bike.missing }) : null,
+    ...fitNotes.map((t) => el("p", { class: "susp-amber", text: t })));
+
   suspRoot.replaceChildren(
-    el("div", { class: "susp-head" }, el("div", {}, el("p", { class: "note", style: "margin:0", text: `${SUSP_KIT.bike.name}: ${SUSP_KIT.fork.short} fork${SUSP_KIT.fork.id !== SUSP_KIT.bike.fork ? " (fitted)" : ""}, ${SUSP_KIT.shock.short} shock${SUSP_KIT.shock.id !== SUSP_KIT.bike.shock ? " (fitted)" : ""}. Clicks are counted out from fully closed. The bike is picked in the app.` }),
-      SUSP_KIT.bike.missing ? el("p", { class: "note", style: "margin:4px 0 0", text: SUSP_KIT.bike.missing }) : null), pill),
+    el("div", { class: "susp-head" }, el("div", {}, el("p", { class: "note", style: "margin:0", text: `${SUSP_KIT.bike.name}: ${SUSP_KIT.fork.short} fork, ${SUSP_KIT.shock.short} shock. Clicks are counted out from fully closed.` })), pill),
+    bikeCard,
     el("div", { class: "susp-grid" }, el("div", { class: "susp-col" }, fork, sag), el("div", { class: "susp-col" }, shock, rider, diag, aiCard)),
     el("p", { id: "susp-sync", class: `note susp-center ${suspSyncNote ? "warn" : ""}`, text: suspSyncNote || "Saved on the phone on each change" }),
   );
