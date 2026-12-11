@@ -17,6 +17,9 @@ import kotlin.math.roundToLong
  *
  * The bike's serial number is never written; file_id.serial_number is the
  * ride id, so exporting the same ride again gives the same file.
+ *
+ * The bike's temperature reading is the drive unit's, not the air's, so it is
+ * left out: Garmin Connect shows the record temperature as air temperature.
  */
 object Fit {
 
@@ -141,7 +144,6 @@ object Fit {
             Field(5, UINT32),    // distance, scale 100, m
             Field(6, UINT16),    // speed, scale 1000, m/s
             Field(7, UINT16),    // power (the rider's), W
-            Field(13, SINT8),    // temperature, °C
             Field(82, UINT16),   // motor_power, W
             Field(118, UINT8),   // ebike_battery_level, %
             Field(119, UINT8),   // ebike_assist_mode (0 Off, 1 Eco, 2 Trail, 3 Turbo, 4 Auto, 5 Boost)
@@ -157,7 +159,6 @@ object Fit {
                 scaled(s.distanceKm * 1000, 100.0),
                 scaled(s.speed / 3.6, 1000.0),
                 s.riderPower.roundToLong(),
-                s.temperatureC?.roundToLong(),
                 s.motorPower.roundToLong(),
                 s.batteryPct?.takeIf { it != 0 }?.toLong(),
                 s.assist.toLong(),
