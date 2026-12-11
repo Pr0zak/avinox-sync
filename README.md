@@ -1,0 +1,163 @@
+<p align="center"><img src="docs/logo.svg" width="96" alt="Avinox Sync logo"></p>
+
+# Avinox Sync
+
+Ride and bike-status tracking for e-bikes with the **DJI Avinox** drive system,
+kept on the phone instead of the vendor's cloud or Strava.
+
+An Android app downloads each ride from the bike over Bluetooth and keeps it on
+the phone, with its GPS track and per-second data (speed, power, assist level,
+cadence, heart rate, battery). The app shows the rides, serves the same web
+dashboard to a browser on the same Wi-Fi, and backs everything up to a chosen
+folder, Google Drive included.
+
+> Independent project. Not affiliated with, endorsed by or supported by DJI,
+> Avinox or any bike maker. "DJI" and "Avinox" are trademarks of their owners
+> and are used here only to say which bikes this works with.
+>
+> Tested only on an **Amflow PL Carbon Pro** (DJI Avinox drive unit) and
+> Android 17. Other Avinox bikes may record or report data differently, and the
+> suspension page is set up for a FOX 36 GRIP X2 fork and a FOX Float X shock.
+
+| Home | Rides | Ride | Bike | Suspension | Settings |
+|------|-------|------|------|------------|----------|
+| ![Home](docs/screenshots/phone-home.png) | ![Rides](docs/screenshots/phone-rides.png) | ![Ride](docs/screenshots/phone-ride.png) | ![Bike](docs/screenshots/phone-bike.png) | ![Suspension](docs/screenshots/phone-suspension.png) | ![Settings](docs/screenshots/phone-settings.png) |
+
+The dashboard, served from the phone to a desktop browser:
+
+![Dashboard overview](docs/screenshots/web-overview.png)
+![A ride on the dashboard](docs/screenshots/web-ride.png)
+![Suspension setup on the dashboard](docs/screenshots/web-suspension.png)
+
+The screenshots use made-up demo rides: a placeholder serial and routes drawn
+around the Marin Headlands, California.
+The dashboard address and passcode shown are examples.
+
+## Docs
+
+- [Troubleshooting, Bluetooth tests and other bikes](docs/TROUBLESHOOTING.md)
+- [Ride file format and Bluetooth protocol notes](docs/FINDINGS.md)
+- [Bluetooth capture method](research/ble/README.md)
+- [Development and releases](docs/DEVELOPMENT.md)
+
+## What it does
+
+- **Home and Rides:** battery level and range estimate, the newest ride,
+  miles per week, and a ride list. Each ride has a map colored by speed,
+  assist level, heart-rate zone, elevation or battery drain, synced charts,
+  assist time and battery use per stretch.
+- **Bike:** live status over Bluetooth, power on and off, the max charge
+  limit, and two home-screen widgets.
+- **Suspension:** setup notes for the fork and shock, sag, profiles, and Ask AI
+  for suggested changes (with an Anthropic API key).
+- **Dashboard:** the web dashboard, served by the phone to a browser on the
+  same Wi-Fi, behind a passcode.
+- **Backup:** a daily copy of all rides in a chosen folder, plus Export and
+  Import of all rides as one zip (with a GPX track per ride).
+- **Integrations:** each ride can go to a health server (a self-hosted health
+  tracker) after a sync. Health Connect, Strava, Intervals.icu and a webhook are planned.
+- **App log:** Settings → Diagnostics → Share log shows a cleaned copy of the
+  log, then uploads it as a secret gist or sends it as a file.
+
+Ride data stays on the phone and in the chosen backup folder, unless an
+integration is set up. Map tiles load from OpenStreetMap; Ask AI questions go
+to Anthropic.
+
+## Install
+
+Avinox Sync is not on Google Play; it installs from an APK file (Android 11
+or newer).
+
+1. On the phone, open the newest `app-v*`
+   [release](https://github.com/Pr0zak/avinox/releases) and download
+   `avinox-sync-<version>.apk`.
+2. Open the downloaded file (from the browser's downloads or the Files app).
+3. Android says the browser (or Files) is not allowed to install unknown
+   apps. Tap **Settings**, turn on **Allow from this source**, go back, and
+   tap **Install**.
+4. If Google Play Protect warns about an unknown app, tap **More details** →
+   **Install anyway**. Play Protect has not scanned apps from outside Google
+   Play; the APK is built from this repository by the `release.yml` workflow.
+5. Optional: turn **Allow from this source** off again for the browser or
+   Files app.
+
+Later updates install from inside the app: Settings → App → **Check for
+updates**. The first time, Android asks to allow Avinox Sync to install
+unknown apps; allow it, then tap the update again. Android installs an update
+only when it is signed with the same key as the installed app.
+
+Then:
+
+1. Pair the bike with the phone in the Avinox Ride app, as usual.
+2. Open **Avinox Sync** and allow Bluetooth and notifications.
+3. Turn the bike on and tap **Sync now**. New rides are downloaded and saved
+   on the phone.
+4. Settings → Backup → **Choose folder**. For Google Drive, pick Drive in the
+   folder picker and choose or create a folder inside My Drive.
+
+The app checks the bike about every 15 minutes on Wi-Fi and downloads only
+rides the phone does not have yet.
+
+Something not working, or a different bike? See
+[`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md).
+
+Optional: allow **Usage access** for Avinox Sync in Android's settings. The
+app then leaves the bike alone while Avinox Ride is in use, since both share
+the bike's Bluetooth link.
+
+## The dashboard on the phone
+
+Settings → Dashboard → **Start**. Open the address shown (for example
+`http://192.0.2.50:8642`) in a browser on the same Wi-Fi and enter the
+passcode from the same screen. It stops after 60 minutes without use or when
+Wi-Fi drops.
+
+- Only devices on that Wi-Fi can reach it; it never listens on mobile data
+  or a VPN.
+- The connection is plain HTTP, for a trusted home Wi-Fi only.
+- Five wrong passcodes lock that device out for 15 minutes. **New passcode**
+  signs every browser out.
+- The Anthropic key cannot be read or changed from the browser.
+
+## Ask AI
+
+Suspension → Ask AI. The key (platform.claude.com → API Keys) is checked with
+Anthropic, kept encrypted on the phone, and never shown in full again. Each question
+is billed to it; the app allows 40 a day.
+
+## How the rides are read
+
+The bike records each ride itself. Avinox Sync downloads new rides over
+Bluetooth, using the bond the Avinox Ride app already made, and keeps each
+ride as the bike's own `.proto` file, so a ride can be rebuilt when the
+parser improves. The file format and the Bluetooth protocol notes are in
+[`docs/FINDINGS.md`](docs/FINDINGS.md).
+
+## Development
+
+| Path | What |
+|------|------|
+| `phone/` | The Android app (Kotlin, Jetpack Compose, Room, Ktor for the dashboard server). Ride file parser and stats in `ride/`, the ride store, backup and export in `store/`, the dashboard server in `web/`. |
+| `web/` | The dashboard's files (plain HTML and JS; uPlot and Leaflet vendored), bundled into the app at build time. |
+| [`research/ble/`](research/ble/README.md) | Tools for reading Bluetooth captures. |
+| [`docs/FINDINGS.md`](docs/FINDINGS.md) | Ride file format and Bluetooth protocol notes. |
+| [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) | Sync messages, the Bluetooth tests in the app, and what to collect for another bike. |
+| [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) | Building, tests and releases. |
+
+## Credits
+
+- The `.proto` field map builds on
+  [lucad87/avinox-setup-app](https://github.com/lucad87/avinox-setup-app) (MIT)
+  and the community "Avinox Ride Explorer" work.
+- [uPlot](https://github.com/leeoniya/uPlot) (MIT),
+  [Leaflet](https://leafletjs.com/) (BSD-2-Clause),
+  [osmdroid](https://github.com/osmdroid/osmdroid) and [Ktor](https://ktor.io/) (Apache-2.0),
+  Saira and JetBrains Mono fonts (SIL OFL 1.1).
+- Map data © OpenStreetMap contributors.
+- Written with the help of [Claude Code](https://claude.com/claude-code)
+  (Anthropic): most of the code, tests and docs were written by Claude and
+  reviewed and tested by the author on real hardware.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

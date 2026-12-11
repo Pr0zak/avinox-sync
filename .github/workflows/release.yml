@@ -1,0 +1,60 @@
+name: Release phone app
+
+# Push a tag app-vX.Y.Z (matching phone/VERSION) to build the signed APK and
+# publish it as a GitHub Release, which the app's updater reads.
+on:
+  push:
+    tags: ["app-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tag matches phone/VERSION
+        run: |
+          v="$(tr -d '[:space:]' < phone/VERSION)"
+          [ "${GITHUB_REF_NAME}" = "app-v${v}" ] || { echo "tag ${GITHUB_REF_NAME} != app-v${v}"; exit 1; }
+          echo "VERSION=${v}" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Signing key from secrets
+        working-directory: phone
+        env:
+          KEYSTORE_B64: ${{ secrets.AVINOX_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.AVINOX_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.AVINOX_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.AVINOX_KEY_PASSWORD }}
+        run: |
+          mkdir -p keystores
+          echo "$KEYSTORE_B64" | base64 -d > keystores/avinox-signing.keystore
+          printf 'storeFile=keystores/avinox-signing.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystores/signing.properties
+
+      - name: Build release APK
+        working-directory: phone
+        run: |
+          ./gradlew :app:assembleRelease --no-daemon -q
+          cp app/build/outputs/apk/release/app-release.apk "avinox-sync-${VERSION}.apk"
+
+      - name: Check signature
+        working-directory: phone
+        run: |
+          bt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$bt/apksigner" verify --print-certs "avinox-sync-${VERSION}.apk" | grep -i 'SHA-256'
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" "phone/avinox-sync-${VERSION}.apk" \
+            --title "Avinox Sync ${VERSION}" --generate-notes

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the folder for files the user chooses to share (the cleaned log). -->
+<paths>
+    <cache-path name="share" path="share/" />
+</paths>

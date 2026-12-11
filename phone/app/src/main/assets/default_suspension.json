@@ -1,0 +1,90 @@
+{
+ "weight_lbs": 180,
+ "style": "balanced",
+ "wheel": "29",
+ "fork": {
+  "model": "FOX 36 Factory (GRIP X2)",
+  "travel_mm": 160,
+  "psi": 94,
+  "hsc": 5,
+  "lsc": 10,
+  "hsr": 4,
+  "lsr": 6,
+  "target_sag_in": 1.1,
+  "target_sag_pct": 17.5
+ },
+ "shock": {
+  "model": "FOX Float X Factory EVOL",
+  "size_mm": "185x55",
+  "frame_travel_mm": 150,
+  "psi": 195,
+  "lsc": 5,
+  "lsr": 6,
+  "lever": "OPEN",
+  "target_sag_in": 0.62,
+  "target_sag_pct": 28.5
+ },
+ "maintenance": {
+  "lower_leg_hours": 18,
+  "damper_hours": 42
+ },
+ "profiles": [
+  {
+   "name": "Standard Trail (29\")",
+   "weight_lbs": 180,
+   "style": "balanced",
+   "wheel": "29",
+   "fork": {
+    "psi": 94,
+    "hsc": 5,
+    "lsc": 10,
+    "hsr": 4,
+    "lsr": 6
+   },
+   "shock": {
+    "psi": 195,
+    "lsc": 5,
+    "lsr": 6,
+    "lever": "OPEN"
+   }
+  },
+  {
+   "name": "Whistler Bike Park",
+   "weight_lbs": 180,
+   "style": "park",
+   "wheel": "29",
+   "fork": {
+    "psi": 101,
+    "hsc": 3,
+    "lsc": 7,
+    "hsr": 3,
+    "lsr": 5
+   },
+   "shock": {
+    "psi": 210,
+    "lsc": 3,
+    "lsr": 5,
+    "lever": "OPEN"
+   }
+  },
+  {
+   "name": "Wet Roots & Mud",
+   "weight_lbs": 180,
+   "style": "plush",
+   "wheel": "29",
+   "fork": {
+    "psi": 90,
+    "hsc": 6,
+    "lsc": 12,
+    "hsr": 5,
+    "lsr": 7
+   },
+   "shock": {
+    "psi": 187,
+    "lsc": 7,
+    "lsr": 7,
+    "lever": "OPEN"
+   }
+  }
+ ]
+}

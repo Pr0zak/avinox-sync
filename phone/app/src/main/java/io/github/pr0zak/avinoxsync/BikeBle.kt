@@ -1,0 +1,851 @@
+package io.github.pr0zak.avinoxsync
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.content.Context
+import android.os.Build
+import android.util.Log
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
+
+/**
+ * Talks to the bike directly over Bluetooth LE, reusing the bond the phone
+ * already has with it (bonds belong to the device, not to an app).
+ *
+ * The bike speaks DJI DUML frames over one write and one notify
+ * characteristic of service FFF0 (docs/FINDINGS.md §3). This app only sends
+ * READ requests the Avinox Ride app itself sends; it never sends anything
+ * that changes a bike setting (e.g. 57/06).
+ *
+ * Stage 1: [probe] reads the stored ride range (57/13) and the newest
+ * ride's summary (57/14 sub 00), and reports what happened step by step.
+ */
+object BikeBle {
+    private const val TAG = "AvinoxBle"
+    @Volatile
+    private var activeSession: Session? = null
+
+    // A limit the bike just confirmed: the live loop takes it straight away
+    // instead of reporting its cached value until the next 5-minute read.
+    @Volatile private var confirmedLimit: Int? = null
+
+    fun disconnect() {
+        activeSession?.close()
+        activeSession = null
+    }
+    private val SERVICE = uuid16(0xFFF0)
+    // Write FFF5 (handle 0x0010, write / write-no-response), notify FFF4
+    // (0x0012) — as the Avinox Ride app uses them. FFF3 is another notify.
+    private val CHAR_WRITE = uuid16(0xFFF5)
+    private val CHAR_NOTIFY = uuid16(0xFFF4)
+    private val CCCD = uuid16(0x2902)
+
+    // DUML addresses as used by the Avinox Ride app: phone 0x02, drive unit 0x05.
+    private const val ME = 0x02
+    private const val BIKE = 0x05
+    private const val REQUEST = 0x40   // cmd_type: request, reply wanted
+    private const val MTU = 247
+
+    private fun uuid16(v: Int): UUID = UUID.fromString("%08x-0000-1000-8000-00805f9b34fb".format(v))
+
+    data class Frame(val src: Int, val dst: Int, val seq: Int, val type: Int, val set: Int, val id: Int, val payload: ByteArray)
+
+    data class Probe(val ok: Boolean, val log: List<String>, val firstRide: Long? = null, val lastRide: Long? = null)
+
+    // ---------- DUML ----------
+    private val T8 = table(0x8C)
+    private val T16 = table(0x8408)
+
+    private fun table(poly: Int) = IntArray(256) { i ->
+        var c = i
+        repeat(8) { c = if (c and 1 != 0) (c ushr 1) xor poly else c ushr 1 }
+        c
+    }
+
+    fun crc8(b: ByteArray, n: Int, init: Int = 0x77): Int {
+        var c = init
+        for (i in 0 until n) c = T8[(c xor b[i].toInt()) and 0xFF]
+        return c
+    }
+
+    fun crc16(b: ByteArray, n: Int, init: Int = 0x3692): Int {
+        var c = init
+        for (i in 0 until n) c = (c ushr 8) xor T16[(c xor b[i].toInt()) and 0xFF]
+        return c and 0xFFFF
+    }
+
+    fun encode(seq: Int, set: Int, id: Int, payload: ByteArray, dst: Int = BIKE, type: Int = REQUEST): ByteArray {
+        val len = 13 + payload.size
+        val f = ByteArray(len)
+        f[0] = 0x55
+        f[1] = (len and 0xFF).toByte()
+        f[2] = ((len shr 8) or 0x04).toByte()
+        f[3] = crc8(f, 3).toByte()
+        f[4] = ME.toByte(); f[5] = dst.toByte()
+        f[6] = (seq and 0xFF).toByte(); f[7] = (seq shr 8 and 0xFF).toByte()
+        f[8] = type.toByte(); f[9] = set.toByte(); f[10] = id.toByte()
+        payload.copyInto(f, 11)
+        val c = crc16(f, len - 2)
+        f[len - 2] = (c and 0xFF).toByte(); f[len - 1] = (c shr 8).toByte()
+        return f
+    }
+
+    /** Splits a notification byte stream into CRC-valid frames; keeps the tail in [buf]. */
+    fun decode(buf: java.io.ByteArrayOutputStream, chunk: ByteArray): List<Frame> {
+        buf.write(chunk)
+        val b = buf.toByteArray()
+        val out = mutableListOf<Frame>()
+        var i = 0
+        while (i + 13 <= b.size) {
+            if (b[i] != 0x55.toByte()) { i++; continue }
+            val len = (b[i + 1].toInt() and 0xFF) or ((b[i + 2].toInt() and 0x03) shl 8)
+            if (len < 13 || crc8(b.copyOfRange(i, i + 3), 3) != (b[i + 3].toInt() and 0xFF)) { i++; continue }
+            if (i + len > b.size) break
+            val f = b.copyOfRange(i, i + len)
+            if (crc16(f, len - 2) == ((f[len - 2].toInt() and 0xFF) or ((f[len - 1].toInt() and 0xFF) shl 8))) {
+                out += Frame(
+                    f[4].toInt() and 0xFF, f[5].toInt() and 0xFF,
+                    (f[6].toInt() and 0xFF) or ((f[7].toInt() and 0xFF) shl 8),
+                    f[8].toInt() and 0xFF, f[9].toInt() and 0xFF, f[10].toInt() and 0xFF,
+                    f.copyOfRange(11, len - 2),
+                )
+                i += len
+            } else {
+                i++
+            }
+        }
+        buf.reset()
+        buf.write(b, i, b.size - i)
+        return out
+    }
+
+    private fun u32(p: ByteArray, o: Int): Long =
+        (p[o].toLong() and 0xFF) or ((p[o + 1].toLong() and 0xFF) shl 8) or
+            ((p[o + 2].toLong() and 0xFF) shl 16) or ((p[o + 3].toLong() and 0xFF) shl 24)
+
+    private fun le32(v: Long) = byteArrayOf(v.toByte(), (v shr 8).toByte(), (v shr 16).toByte(), (v shr 24).toByte())
+
+    fun hex(b: ByteArray, max: Int = 64) =
+        b.take(max).joinToString("") { "%02x".format(it) } + if (b.size > max) "…" else ""
+
+    // ---------- GATT session ----------
+    @SuppressLint("MissingPermission")
+    private class Session(private val context: Context, private val device: BluetoothDevice, private val say: (String) -> Unit) {
+        private var gatt: BluetoothGatt? = null
+        private var connected = CompletableDeferred<Boolean>()
+        private var discovered = CompletableDeferred<Boolean>()
+        private var mtuDone = CompletableDeferred<Int>()
+        private var descDone = CompletableDeferred<Boolean>()
+        private val frames = Channel<Frame>(Channel.UNLIMITED)
+        @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+        val closed get() = frames.isClosedForReceive
+        private val stream = java.io.ByteArrayOutputStream()
+        private var writeChar: BluetoothGattCharacteristic? = null
+        var seq = (System.currentTimeMillis() and 0x7FFF).toInt()
+        var sawBike = false
+
+        private val cb = object : BluetoothGattCallback() {
+            override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+                if (newState == BluetoothProfile.STATE_CONNECTED) connected.complete(true)
+                else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                    connected.complete(false); discovered.complete(false); mtuDone.complete(-1); descDone.complete(false)
+                    frames.close()
+                    if (activeSession === this@Session) activeSession = null
+                }
+            }
+            override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) { mtuDone.complete(mtu) }
+            override fun onServicesDiscovered(g: BluetoothGatt, status: Int) { discovered.complete(status == BluetoothGatt.GATT_SUCCESS) }
+            override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
+                descDone.complete(status == BluetoothGatt.GATT_SUCCESS)
+            }
+            override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray) {
+                onValue(value)
+            }
+            @Deprecated("Android 12 and older")
+            override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic) {
+                if (Build.VERSION.SDK_INT < 33) @Suppress("DEPRECATION") onValue(ch.value ?: return)
+            }
+        }
+
+        private fun onValue(v: ByteArray) {
+            synchronized(stream) { decode(stream, v) }.forEach {
+                if (it.src == BIKE) sawBike = true
+                if (it.src == BIKE && it.set == 0x57 && it.id == 0x09) {
+                    parseLive(it.payload)?.let { live ->
+                        val prefs = Prefs(context)
+                        prefs.lastLiveBattery = live.batteryPct
+                        prefs.lastLiveAt = live.at
+                    }
+                }
+                frames.trySend(it)
+            }
+        }
+
+        suspend fun open() {
+            say("Connecting to ${device.name ?: device.address}…")
+            gatt = device.connectGatt(context, false, cb, BluetoothDevice.TRANSPORT_LE)
+            if (withTimeoutOrNull(15_000) { connected.await() } != true) error("Bike not nearby.")
+            say("Connected.")
+            gatt!!.requestMtu(MTU)
+            val mtu = withTimeoutOrNull(5_000) { mtuDone.await() }
+            say("MTU ${mtu ?: "unchanged"}.")
+            if (!gatt!!.discoverServices() || withTimeoutOrNull(15_000) { discovered.await() } != true) {
+                error("Service discovery failed")
+            }
+            val svc = gatt!!.getService(SERVICE) ?: error("Bike service FFF0 not found. Services: " +
+                gatt!!.services.joinToString { it.uuid.toString().substring(4, 8) })
+            say("Service FFF0: " + svc.characteristics.joinToString {
+                "${it.uuid.toString().substring(4, 8)}#${it.instanceId}(p=${it.properties})"
+            })
+            val notify = svc.getCharacteristic(CHAR_NOTIFY) ?: error("Characteristic FFF4 not found")
+            writeChar = svc.getCharacteristic(CHAR_WRITE) ?: error("Characteristic FFF5 not found")
+            gatt!!.setCharacteristicNotification(notify, true)
+            val d = notify.getDescriptor(CCCD) ?: error("FFF4 has no CCCD")
+            val enable = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+            if (Build.VERSION.SDK_INT >= 33) gatt!!.writeDescriptor(d, enable)
+            else @Suppress("DEPRECATION") run { d.value = enable; gatt!!.writeDescriptor(d) }
+            if (withTimeoutOrNull(4_000) { descDone.await() } != true) {
+                say("CCCD write unconfirmed; retrying…")
+                descDone = CompletableDeferred()
+                if (Build.VERSION.SDK_INT >= 33) gatt!!.writeDescriptor(d, enable)
+                else @Suppress("DEPRECATION") run { d.value = enable; gatt!!.writeDescriptor(d) }
+                withTimeoutOrNull(4_000) { descDone.await() }
+            } else say("Notifications on.")
+        }
+
+        /** Writes one frame without waiting for anything (acks during a download). */
+        fun send(frame: ByteArray): Boolean {
+            val ch = writeChar!!
+            return if (Build.VERSION.SDK_INT >= 33) {
+                gatt!!.writeCharacteristic(ch, frame, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) == BluetoothGatt.GATT_SUCCESS
+            } else @Suppress("DEPRECATION") run {
+                ch.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE; ch.value = frame; gatt!!.writeCharacteristic(ch)
+            }
+        }
+
+        /** Next frame from the bike, or null after [ms] of silence. */
+        suspend fun next(ms: Long): Frame? = withTimeoutOrNull(ms) { frames.receiveCatching().getOrNull() }
+
+        /** Sends one request and waits for the bike's reply to it. */
+        suspend fun request(set: Int, id: Int, payload: ByteArray, timeoutMs: Long = 3_000, dst: Int = BIKE, attempts: Int = 3): Frame {
+            repeat(attempts) { attempt ->
+                val s = (seq++) and 0xFFFF
+                val f = encode(s, set, id, payload, dst = dst)
+                Log.i(TAG, "→ %02x/%02x seq=%d %s".format(set, id, s, hex(payload)))
+                val ch = writeChar!!
+                val wrote = if (Build.VERSION.SDK_INT >= 33) {
+                    gatt!!.writeCharacteristic(ch, f, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) == BluetoothGatt.GATT_SUCCESS
+                } else @Suppress("DEPRECATION") run {
+                    ch.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE; ch.value = f; gatt!!.writeCharacteristic(ch)
+                }
+                if (!wrote) say("Write failed (attempt ${attempt + 1}).")
+                val reply = withTimeoutOrNull(timeoutMs) {
+                    while (true) {
+                        val r = frames.receive()
+                        if (r.src == dst && r.dst == ME && r.set == set && r.id == id && r.seq == s) return@withTimeoutOrNull r
+                    }
+                    @Suppress("UNREACHABLE_CODE") null
+                }
+                if (reply != null) {
+                    Log.i(TAG, "← %02x/%02x seq=%d %s".format(set, id, s, hex(reply.payload)))
+                    return reply
+                }
+            }
+            error("No reply to %02x/%02x".format(set, id))
+        }
+
+        fun drain() {
+            while (frames.tryReceive().isSuccess) {}
+        }
+
+        fun close() {
+            val g = gatt ?: return
+            gatt = null
+            if (activeSession === this) activeSession = null
+            runCatching { g.disconnect() }
+            runCatching { g.close() }
+            frames.close()
+        }
+    }
+
+    /** The bonded bike: the bonded device whose name starts with "AVINOX". */
+    @SuppressLint("MissingPermission")
+    fun bondedBike(context: Context): BluetoothDevice? {
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return null
+        return adapter.bondedDevices.firstOrNull { (it.name ?: "").uppercase().startsWith("AVINOX") }
+    }
+
+    data class Download(val ride: Long, val name: String, val data: ByteArray, val md5Ok: Boolean, val ms: Long)
+
+    // File transfer (DUML 00/2a), as the Avinox Ride app does it:
+    //   57/14 [01 <u32 ride>]           select the ride        -> [00]
+    //   00/2a [08 07 "/sdcard" 09 01 n] open the transfer      -> [00]
+    //   bike 00/2a type 0x20 [01 <u32 size> <u8 len> <name> 01 01 01]  header,
+    //        acked with type 0xC0 (same seq) [00 00 01 10 00 01 01]
+    //   bike 00/2a type 0x20 [04 <u32 index> <256 bytes>]  chunks; the phone
+    //        acks progress every ~100 ms: type 0xC0 seq 0 [00 <u32 index>]
+    //   bike 00/2a type 0x20 [03 <16-byte MD5 of the file>], acked [00]
+    private class WrongFile(msg: String) : Exception(msg)
+
+    /** Start/end (unix s) of a stored ride, or null when the bike has no such ride. */
+    private suspend fun summary(s: Session, ride: Long): Pair<Long, Long>? {
+        val p = s.request(0x57, 0x14, byteArrayOf(0x00) + le32(ride)).payload
+        if (p.size < 9 || p[0].toInt() != 0) return null
+        val start = u32(p, 1)
+        val end = u32(p, 5)
+        return if (start == 0L || end < start) null else start to end
+    }
+
+    private const val PUSH = 0x20
+    private const val ACK = 0xC0
+    private val SDCARD = byteArrayOf(0x08, 0x07) + "/sdcard".toByteArray() + byteArrayOf(0x09, 0x01)
+
+    private suspend fun download(
+        s: Session,
+        ride: Long,
+        say: (String) -> Unit,
+        onProgress: ((Int) -> Unit)? = null,
+    ): Download {
+        val t0 = System.currentTimeMillis()
+        val sel = s.request(0x57, 0x14, byteArrayOf(0x01) + le32(ride)).payload
+        if (sel.isEmpty() || sel[0].toInt() != 0) error("Bike refused to select ride $ride: ${hex(sel)}")
+        val open = s.request(0x00, 0x2a, SDCARD + byteArrayOf((1 + (Math.random() * 250).toInt()).toByte())).payload
+        if (open.isEmpty() || open[0].toInt() != 0) error("Bike refused to open ride $ride: ${hex(open)}")
+
+        val want = "ride_rec_$ride.proto"
+        var size = -1
+        var name = ""
+        val chunks = HashMap<Long, ByteArray>()
+        var contiguous = -1L          // highest index with every chunk up to it present
+        var md5: ByteArray? = null
+        var lastAck = 0L
+        var lastProg = 0L
+        while (md5 == null) {
+            val f = s.next(6_000) ?: error("Bike went quiet during ride $ride (${chunks.size} chunks)")
+            if (f.src != BIKE || f.set != 0x00 || f.id != 0x2a || f.type != PUSH || f.payload.isEmpty()) continue
+            val p = f.payload
+            when (p[0].toInt()) {
+                0x01 -> {
+                    if (p.size < 7) continue
+                    val n = p[5].toInt() and 0xFF
+                    if (p.size < 6 + n) continue
+                    val got = String(p, 6, n, Charsets.US_ASCII)
+                    if (got != want) throw WrongFile("Bike offered \"$got\" instead of $want (header ${hex(p, 32)})")
+                    size = u32(p, 1).toInt()
+                    name = got
+                    s.send(encode(f.seq, 0x00, 0x2a, byteArrayOf(0, 0, 1, 0x10, 0, 1, 1), type = ACK))
+                    say("Ride $ride: $name, ${"%,d".format(size)} bytes…")
+                }
+                0x04 -> {
+                    if (size < 0 || p.size < 5) continue
+                    chunks[u32(p, 1)] = p.copyOfRange(5, p.size)
+                    while (chunks.containsKey(contiguous + 1)) contiguous++
+                    val now = System.currentTimeMillis()
+                    if (now - lastProg >= 300 && size > 0 && contiguous >= 0) {
+                        val chunkSize = (p.size - 5).coerceAtLeast(1)
+                        val pct = (((contiguous + 1) * chunkSize * 100L) / size).toInt().coerceIn(0, 99)
+                        onProgress?.invoke(pct)
+                        lastProg = now
+                    }
+                }
+                0x03 -> {
+                    if (p.size >= 17) md5 = p.copyOfRange(1, 17)
+                    s.send(encode(f.seq, 0x00, 0x2a, byteArrayOf(0), type = ACK))
+                }
+            }
+            val now = System.currentTimeMillis()
+            if (contiguous >= 0 && now - lastAck >= 100) {
+                s.send(encode(0, 0x00, 0x2a, byteArrayOf(0) + le32(contiguous), type = ACK))
+                lastAck = now
+            }
+        }
+        if (size < 0) error("No file header for ride $ride")
+        val out = java.io.ByteArrayOutputStream(size)
+        var i = 0L
+        while (out.size() < size) {
+            val c = chunks[i++] ?: error("Ride $ride: chunk ${i - 1} missing")
+            out.write(c)
+        }
+        val data = out.toByteArray().copyOf(size)
+        val ok = java.security.MessageDigest.getInstance("MD5").digest(data).contentEquals(md5)
+        return Download(ride, name, data, ok, System.currentTimeMillis() - t0)
+    }
+
+    /**
+     * Stage 2: downloads the [count] newest rides from the bike into
+     * files/bike_rides/ and checks each against the MD5 the bike sends.
+     * Nothing is uploaded yet.
+     */
+    suspend fun downloadNewest(context: Context, count: Int = 2): Probe {
+        val log = mutableListOf<String>()
+        val say = { m: String -> log += m; AppLog.i(TAG, m); Unit }
+        val bike = bondedBike(context) ?: run {
+            say("No paired bike")
+            return Probe(false, log)
+        }
+        val dir = java.io.File(context.filesDir, "bike_rides").apply { mkdirs() }
+        val s = Session(context, bike, say)
+        var allOk = true
+        return try {
+            withTimeout(30_000) { s.open() }
+            val p = s.request(0x57, 0x13, byteArrayOf(0x00)).payload
+            if (p.size < 9 || p[0].toInt() != 0) error("Ride range reply: ${hex(p)}")
+            val first = u32(p, 1)
+            val last = u32(p, 5)
+            say("Rides on the bike: $first … $last")
+            for (ride in last downTo maxOf(first, last - count + 1)) {
+                val d = withTimeout(180_000) { download(s, ride, say) }
+                java.io.File(dir, d.name).writeBytes(d.data)
+                val kbps = if (d.ms > 0) d.data.size * 1000L / d.ms / 1024 else 0
+                say("Ride $ride: ${"%,d".format(d.data.size)} bytes in ${"%.1f".format(d.ms / 1000.0)} s " +
+                    "($kbps KB/s), MD5 ${if (d.md5Ok) "matches the bike's" else "DOES NOT MATCH"}")
+                allOk = allOk && d.md5Ok
+            }
+            Probe(allOk, log, first, last)
+        } catch (e: Exception) {
+            say("Stopped: ${e.message}")
+            Probe(false, log)
+        } finally {
+            s.close()
+            say("Disconnected.")
+        }
+    }
+
+    data class FetchResult(
+        val reached: Boolean,
+        val downloaded: Int,
+        val failed: List<Long>,
+        val message: String,
+        /** Rides inside the bike's range that it does not store (gaps). */
+        val absent: List<Long> = emptyList(),
+    )
+
+    /**
+     * Stage 3: downloads up to [max] rides the bike has that are not in
+     * [have] (newest first, skipping [skip]), handing each MD5-checked file
+     * to [onRide], which returns whether it was stored. Fails fast when the
+     * bike is off or out of range.
+     */
+    suspend fun fetchMissing(
+        context: Context,
+        have: Set<Long>,
+        skip: Set<Long>,
+        max: Int,
+        onStatus: ((String) -> Unit)? = null,
+        onRide: suspend (Download) -> Boolean,
+    ): FetchResult {
+        val say = { m: String -> AppLog.i(TAG, m); Unit }
+        val bike = bondedBike(context) ?: return FetchResult(false, 0, emptyList(), "bike: no paired bike")
+        onStatus?.invoke("Connecting to bike…")
+        val existing = activeSession?.takeUnless { it.closed }
+        val s = existing ?: Session(context, bike, say)
+        var got = 0
+        val failed = mutableListOf<Long>()
+        return try {
+            if (existing == null) {
+                try {
+                    withTimeout(25_000) { s.open() }
+                } catch (e: Exception) {
+                    return FetchResult(false, 0, emptyList(), "bike: not nearby")
+                }
+            } else {
+                s.drain()
+            }
+            // With the bike switched off its Bluetooth part still accepts the
+            // connection, but the drive unit (0x05) does not answer.
+            onStatus?.invoke("Checking bike rides…")
+            val p = try {
+                s.request(0x57, 0x13, byteArrayOf(0x00), timeoutMs = 3_000).payload
+            } catch (e: Exception) {
+                val awake = runCatching {
+                    s.send(encode((s.seq++) and 0xFFFF, 0x57, 0x0a, byteArrayOf(0x00), dst = 0x27))
+                    waitOn(s, wantOn = true, ms = 6_000)
+                }.getOrDefault(false)
+                if (awake) {
+                    val res = runCatching { s.request(0x57, 0x13, byteArrayOf(0x00), timeoutMs = 4_000).payload }.getOrNull()
+                    if (res != null) res
+                    else return FetchResult(false, 0, emptyList(), "bike: busy")
+                } else if (s.sawBike) {
+                    val retry = runCatching { s.request(0x57, 0x13, byteArrayOf(0x00), timeoutMs = 5_000).payload }.getOrNull()
+                    if (retry != null) retry
+                    else return FetchResult(false, 0, emptyList(), "bike: busy")
+                } else {
+                    return FetchResult(false, 0, emptyList(), "bike: off")
+                }
+            }
+            if (p.size < 9 || p[0].toInt() != 0) error("ride range reply ${hex(p)}")
+            val first = u32(p, 1)
+            val last = u32(p, 5)
+            // The newest ride is always checked, even if an earlier sync gave
+            // up on it: a sync during or right after a ride finds it not yet
+            // stored, and skipping it for good would lose that ride.
+            val wantRide = { id: Long -> id !in have && (id !in skip || id == last) }
+            val todo = (last downTo first).filter(wantRide).take(max)
+            say("bike rides $first..$last, fetching $todo")
+            val absent = mutableListOf<Long>()
+            var pending = false
+            for ((idx, ride) in todo.withIndex()) {
+                try {
+                    val stepPrefix = if (todo.size > 1) " (${idx + 1}/${todo.size})" else ""
+                    onStatus?.invoke("Checking ride $ride$stepPrefix…")
+                    if (summary(s, ride) == null) {
+                        if (ride == last) {
+                            // Still recording or not saved yet; try next sync.
+                            say("ride $ride: not saved on the bike yet")
+                            pending = true
+                        } else {
+                            say("ride $ride: not stored on the bike")
+                            absent += ride
+                        }
+                        continue
+                    }
+                    onStatus?.invoke("Downloading ride $ride$stepPrefix…")
+                    // The official app retries once when the bike offers the
+                    // wrong file after a select; so do we.
+                    val d = try {
+                        withTimeout(180_000) {
+                            download(s, ride, say) { pct ->
+                                onStatus?.invoke("Downloading ride $ride$stepPrefix ($pct%)…")
+                            }
+                        }
+                    } catch (e: WrongFile) {
+                        say("ride $ride: ${e.message}; retrying")
+                        withTimeout(180_000) {
+                            download(s, ride, say) { pct ->
+                                onStatus?.invoke("Downloading ride $ride$stepPrefix ($pct%)…")
+                            }
+                        }
+                    }
+                    if (!d.md5Ok) error("MD5 mismatch")
+                    onStatus?.invoke("Saving ride $ride$stepPrefix…")
+                    if (onRide(d)) got++ else failed += ride
+                } catch (e: Exception) {
+                    say("ride $ride: ${e.message}")
+                    failed += ride
+                }
+            }
+            val left = (last downTo first).count(wantRide) - todo.size
+            val wanted = todo.size - absent.size - (if (pending) 1 else 0)
+            FetchResult(true, got, failed, buildString {
+                append(if (wanted == 0) "bike: nothing new" else "bike: $got of $wanted ${if (wanted == 1) "ride" else "rides"} downloaded")
+                if (pending) append(" (newest ride not saved on the bike yet)")
+                if (absent.isNotEmpty()) append(" (${absent.size} not stored on the bike)")
+                if (left > 0) append(", $left more to check next time")
+            }, absent)
+        } catch (e: Exception) {
+            FetchResult(true, got, failed, "bike: ${e.message}")
+        } finally {
+            if (existing == null) {
+                s.close()
+            }
+        }
+    }
+
+    /** True when the drive unit answers (the bike is switched on). */
+    private suspend fun isOn(s: Session): Boolean =
+        runCatching { s.request(0x57, 0x13, byteArrayOf(0x00), timeoutMs = 1_500) }.isSuccess
+
+    private suspend fun waitOn(s: Session, wantOn: Boolean, ms: Long): Boolean {
+        val until = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < until) {
+            if (isOn(s) == wantOn) return true
+            kotlinx.coroutines.delay(500)
+        }
+        return false
+    }
+
+    /**
+     * Power the bike off: 57/80 [22 01 01] to the drive unit, as the Avinox
+     * Ride app's power-off button sends (capture 2026-10-14 17:22:02).
+     */
+    suspend fun powerOff(context: Context): Probe = withBike(context) { s, say ->
+        if (!isOn(s)) { say("The bike is already off."); return@withBike true }
+        s.request(0x57, 0x80, byteArrayOf(0x22, 0x01, 0x01))
+        say("Power off sent.")
+        val off = waitOn(s, wantOn = false, ms = 15_000)
+        say(if (off) "The bike is off." else "The bike still answers 15 s after the power-off command.")
+        off
+    }
+
+    /**
+     * Power the bike on, as the Avinox Ride app does (capture 2026-10-14
+     * 17:21): with the bike off only its Bluetooth parts answer, so first
+     * 57/0a [00] to 0x27 wakes the drive unit's communication (it answers ~5 s
+     * later; verified 17:39), then 57/80 [22 01 00] to the drive unit switches
+     * the bike on — the counterpart of power off's [22 01 01].
+     */
+    suspend fun powerOn(context: Context): Probe = withBike(context) { s, say ->
+        if (!isOn(s)) {
+            say("Waking the bike's drive unit…")
+            s.send(encode((s.seq++) and 0xFFFF, 0x57, 0x0a, byteArrayOf(0x00), dst = 0x27))
+            if (!waitOn(s, wantOn = true, ms = 12_000)) {
+                say("The drive unit did not wake up.")
+                return@withBike false
+            }
+            say("Drive unit awake.")
+        }
+        val r = s.request(0x57, 0x80, byteArrayOf(0x22, 0x01, 0x00)).payload
+        say(if (r.isNotEmpty() && r[0].toInt() == 0) "Power-on command sent." else "Power on answered ${hex(r)}.")
+        r.isNotEmpty() && r[0].toInt() == 0
+    }
+
+    /** The max-charge values the Avinox Ride app offers. */
+    val CHARGE_LIMITS = listOf(70, 80, 95, 100)
+
+    /**
+     * Sets the max charge limit like the Avinox Ride app does: 57/06
+     * [26 01 <percent>] to 0x0b (answers [00 26]), then reads it back with
+     * 57/07 [26] ([00 26 01 <percent>]) to confirm it took.
+     */
+    suspend fun setChargeLimit(context: Context, pct: Int): Probe = withBike(context) { s, say ->
+        require(pct in CHARGE_LIMITS) { "unsupported charge limit $pct" }
+        val r = s.request(0x57, 0x06, byteArrayOf(0x26, 0x01, pct.toByte()), dst = 0x0b).payload
+        if (r.isEmpty() || r[0].toInt() != 0) { say("The bike refused: ${hex(r)}"); return@withBike false }
+        val back = s.request(0x57, 0x07, byteArrayOf(0x26), dst = 0x0b).payload
+        val now = if (back.size >= 4 && back[0].toInt() == 0 && back[1].toInt() == 0x26) back[3].toInt() and 0xFF else null
+        say(if (now == pct) "Max charge set to $pct%." else "Sent $pct%. The bike reports ${now ?: "—"}%.")
+        if (now != null) confirmedLimit = now
+        now == pct
+    }
+
+    private suspend fun withBike(context: Context, block: suspend (Session, (String) -> Unit) -> Boolean): Probe {
+        val log = mutableListOf<String>()
+        val say = { m: String -> log += m; AppLog.i(TAG, m); Unit }
+        val bike = bondedBike(context) ?: run {
+            say("No paired bike")
+            return Probe(false, log)
+        }
+        val existing = activeSession?.takeUnless { it.closed }
+        val s = existing ?: Session(context, bike, say)
+        return try {
+            if (existing == null) {
+                withTimeout(25_000) { s.open() }
+            } else {
+                s.drain()
+            }
+            Probe(block(s, say), log)
+        } catch (e: Exception) {
+            say(e.message ?: "Bluetooth error with the bike.")
+            Probe(false, log)
+        } finally {
+            if (existing == null) {
+                s.close()
+            }
+        }
+    }
+
+    /**
+     * Live status the bike pushes about once a second while it is on
+     * (DUML 57/09, 66 bytes; docs/FINDINGS.md §3).
+     */
+    data class Live(
+        val batteryPct: Int,
+        val charging: Boolean,
+        val assist: String,
+        val hrAssist: Boolean,
+        val tempA: Float,
+        val tempB: Float,
+        val lat: Double?,
+        val lon: Double?,
+        val at: Long = System.currentTimeMillis(),
+        /** Max charge limit %, the Avinox Ride app's setting (57/07 sub 26 from 0x0b). */
+        val chargeLimit: Int? = null,
+        /** Charger connected (byte 61 non-zero; 3 when plugged in, 2026-10-14). */
+        val plugged: Boolean = false,
+        /** u16 at bytes 58-59 while charging, ~600: likely charging power in W (unconfirmed). */
+        val chargeW: Int = 0,
+    )
+
+    private val ASSIST = mapOf(0 to "Off", 1 to "Eco", 2 to "Trail", 3 to "Turbo", 4 to "Auto", 5 to "Boost")
+
+    fun parseLive(p: ByteArray): Live? {
+        if (p.size < 58) return null
+        val bb = java.nio.ByteBuffer.wrap(p).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        // Longitude and latitude as doubles at bytes 2 and 10; -361 = none yet.
+        val lon = bb.getDouble(2).takeIf { it in -180.0..180.0 && it != 0.0 }
+        val lat = bb.getDouble(10).takeIf { it in -90.0..90.0 && it != 0.0 }
+        return Live(
+            batteryPct = p[0].toInt() and 0xFF,
+            charging = p[1].toInt() != 0,
+            assist = ASSIST[p[57].toInt() and 0xFF] ?: "mode ${p[57].toInt() and 0xFF}",
+            hrAssist = (p[14].toInt() and 1) == 1,
+            tempA = bb.getFloat(47),
+            tempB = bb.getFloat(51),
+            lat = if (lat != null && lon != null) lat else null,
+            lon = if (lat != null && lon != null) lon else null,
+            plugged = p.size > 61 && p[61].toInt() != 0,
+            chargeW = if (p.size > 59) (p[58].toInt() and 0xFF) or ((p[59].toInt() and 0xFF) shl 8) else 0,
+        )
+    }
+
+    enum class Reach { ON, OFF, AWAY }
+    data class State(val reach: Reach, val live: Live?)
+
+    /**
+     * Whether the bike is on, off (its Bluetooth part answers, the drive unit
+     * doesn't) or away (no connection), plus one live status push when on.
+     */
+    suspend fun state(context: Context): State {
+        val bike = bondedBike(context) ?: return State(Reach.AWAY, null)
+        val s = Session(context, bike) { AppLog.i(TAG, it) }
+        return try {
+            try { withTimeout(15_000) { s.open() } } catch (e: Exception) { return State(Reach.AWAY, null) }
+            // The first status push can take ~4.5 s after connecting.
+            val live = withTimeoutOrNull(7_000) {
+                while (true) {
+                    val f = s.next(7_000) ?: return@withTimeoutOrNull null
+                    if (f.src == BIKE && f.set == 0x57 && f.id == 0x09) return@withTimeoutOrNull parseLive(f.payload)
+                }
+                @Suppress("UNREACHABLE_CODE") null
+            }
+            // Charge limit: 57/07 [26] to 0x0b answers [00 26 01 <percent>].
+            val limit = if (live == null) null else runCatching {
+                val p = s.request(0x57, 0x07, byteArrayOf(0x26), timeoutMs = 1_500, dst = 0x0b).payload
+                if (p.size >= 4 && p[0].toInt() == 0 && p[1].toInt() == 0x26) p[3].toInt() and 0xFF else null
+            }.getOrNull()
+            when {
+                live != null -> State(Reach.ON, live.copy(chargeLimit = limit))
+                isOn(s) -> State(Reach.ON, null)
+                else -> State(Reach.OFF, null)
+            }
+        } catch (e: Exception) {
+            State(Reach.AWAY, null)
+        } finally {
+            s.close()
+        }
+    }
+
+    /**
+     * Stays connected and reports the bike's state on every live status push
+     * (~1 s) until cancelled. When pushes stop for 8 s it checks whether the
+     * drive unit still answers (on) or not (off); when the connection drops it
+     * reports AWAY and reconnects after a pause.
+     */
+    suspend fun watch(context: Context, onState: (State) -> Unit) {
+        val bike = bondedBike(context) ?: run { onState(State(Reach.AWAY, null)); return }
+        while (true) {
+            val existing = activeSession?.takeUnless { it.closed }
+            val s = existing ?: Session(context, bike) { AppLog.i(TAG, it) }
+            if (existing == null) {
+                try {
+                    withTimeout(15_000) { s.open() }
+                    activeSession = s
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    s.close()
+                    throw e
+                } catch (e: Exception) {
+                    s.close()
+                    onState(State(Reach.AWAY, null))
+                    kotlinx.coroutines.delay(20_000)
+                    continue
+                }
+            }
+            try {
+                var limit: Int? = null
+                var limitAt = 0L
+                // With the bike off its always-on part (0x27) still sends a
+                // heartbeat every second, so go by the time since the last
+                // status push, not by silence.
+                // Check straight away rather than after the first quiet spell.
+                var lastStatus = 0L
+                while (true) {
+                    val f = s.next(1_000)
+                    if (f == null && s.closed) break
+                    // Status pushes come about once a second: 3 s without one
+                    // means the drive unit has stopped; one quick check confirms.
+                    if (System.currentTimeMillis() - lastStatus > 3_000) {
+                        val on = runCatching { s.request(0x57, 0x13, byteArrayOf(0x00), timeoutMs = 1_200, attempts = 1) }.isSuccess
+                        onState(State(if (on) Reach.ON else Reach.OFF, null))
+                        lastStatus = System.currentTimeMillis()
+                    }
+                    if (f == null || f.src != BIKE || f.set != 0x57 || f.id != 0x09) continue
+                    lastStatus = System.currentTimeMillis()
+                    val live = parseLive(f.payload) ?: continue
+                    // Debug builds: the status bytes after the GPS position, to map new fields.
+                    if (BuildConfig.DEBUG) Log.d(TAG, "live18+ " + hex(f.payload.copyOfRange(18, f.payload.size), 64))
+                    confirmedLimit?.let { limit = it; limitAt = System.currentTimeMillis(); confirmedLimit = null }
+                    // Charge limit changes rarely: re-read it every 5 minutes.
+                    if (System.currentTimeMillis() - limitAt > 300_000) {
+                        limit = runCatching {
+                            val p = s.request(0x57, 0x07, byteArrayOf(0x26), timeoutMs = 1_500, dst = 0x0b).payload
+                            if (p.size >= 4 && p[0].toInt() == 0 && p[1].toInt() == 0x26) p[3].toInt() and 0xFF else null
+                        }.getOrNull() ?: limit
+                        limitAt = System.currentTimeMillis()
+                    }
+                    onState(State(Reach.ON, live.copy(chargeLimit = limit)))
+                }
+                onState(State(Reach.AWAY, null))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } finally {
+                if (s.closed) {
+                    s.close()
+                }
+            }
+            kotlinx.coroutines.delay(5_000)
+        }
+    }
+
+    /** Connects, waits for one live status push, and returns it (null when off). */
+    suspend fun live(context: Context): Live? {
+        val bike = bondedBike(context) ?: return null
+        val s = Session(context, bike) { AppLog.i(TAG, it) }
+        return try {
+            withTimeout(20_000) { s.open() }
+            withTimeoutOrNull(4_000) {
+                while (true) {
+                    val f = s.next(4_000) ?: return@withTimeoutOrNull null
+                    if (f.src == BIKE && f.set == 0x57 && f.id == 0x09) {
+                        return@withTimeoutOrNull parseLive(f.payload)
+                    }
+                }
+                @Suppress("UNREACHABLE_CODE") null
+            }
+        } catch (e: Exception) {
+            null
+        } finally {
+            s.close()
+        }
+    }
+
+    suspend fun probe(context: Context): Probe {
+        val log = mutableListOf<String>()
+        val say = { s: String -> log += s; AppLog.i(TAG, s); Unit }
+        val bike = bondedBike(context) ?: run {
+            say("No paired bike")
+            return Probe(false, log)
+        }
+        val s = Session(context, bike, say)
+        return try {
+            withTimeout(60_000) { s.open() }
+            val range = s.request(0x57, 0x13, byteArrayOf(0x00))
+            val p = range.payload
+            if (p.size < 9 || p[0].toInt() != 0) error("Ride range reply: ${hex(p)}")
+            val first = u32(p, 1)
+            val last = u32(p, 5)
+            say("Rides stored on the bike: $first … $last (reply ${hex(p)})")
+            val sum = s.request(0x57, 0x14, byteArrayOf(0x00) + le32(last)).payload
+            if (sum.isNotEmpty() && sum[0].toInt() == 0 && sum.size >= 9) {
+                say("Ride $last: ${Units.dateTime(u32(sum, 1) * 1000)} → ${Units.time(u32(sum, 5) * 1000)} (${sum.size} bytes)")
+            } else {
+                say("Ride $last summary: ${hex(sum)}")
+            }
+            Probe(true, log, first, last)
+        } catch (e: Exception) {
+            say("Stopped: ${e.message}")
+            Probe(false, log)
+        } finally {
+            s.close()
+            say("Disconnected.")
+        }
+    }
+}

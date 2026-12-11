@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed-icon version of the A logo. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.74" android:scaleY="0.74">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="11"
+            android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M26,86 L54,22 L82,86" />
+    </group>
+</vector>

@@ -1,0 +1,343 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "d7a84cf4095c86a221388395cb02d590",
+    "entities": [
+      {
+        "tableName": "rides",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `serial` TEXT NOT NULL, `ride_id` INTEGER NOT NULL, `start` INTEGER NOT NULL, `end` INTEGER NOT NULL, `duration_s` INTEGER NOT NULL, `raw_sha256` TEXT NOT NULL, `source_file` TEXT, `parser_version` INTEGER NOT NULL, `distance_km` REAL NOT NULL, `ascent_m` REAL NOT NULL, `descent_m` REAL NOT NULL, `battery_start` INTEGER, `battery_end` INTEGER, `odometer_end_km` REAL, `max_speed_kmh` REAL, `avg_rider_power_w` REAL, `avg_motor_power_w` REAL, `max_heart_rate` INTEGER, `avg_heart_rate` REAL, `rider_energy_kj` REAL, `moving_time_s` INTEGER NOT NULL, `avg_speed_kmh` REAL, `avg_cadence` REAL, `max_rider_power_w` REAL, `max_motor_power_w` REAL, `assist_seconds` TEXT NOT NULL, `sample_count` INTEGER NOT NULL, `stored_count` INTEGER NOT NULL, `hr_counts` TEXT NOT NULL, `field_counts` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "serial",
+            "columnName": "serial",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rideId",
+            "columnName": "ride_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "start",
+            "columnName": "start",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "end",
+            "columnName": "end",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "durationS",
+            "columnName": "duration_s",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rawSha256",
+            "columnName": "raw_sha256",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceFile",
+            "columnName": "source_file",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "parserVersion",
+            "columnName": "parser_version",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "distanceKm",
+            "columnName": "distance_km",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ascentM",
+            "columnName": "ascent_m",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "descentM",
+            "columnName": "descent_m",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "batteryStart",
+            "columnName": "battery_start",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "batteryEnd",
+            "columnName": "battery_end",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "odometerEndKm",
+            "columnName": "odometer_end_km",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "maxSpeedKmh",
+            "columnName": "max_speed_kmh",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "avgRiderPowerW",
+            "columnName": "avg_rider_power_w",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "avgMotorPowerW",
+            "columnName": "avg_motor_power_w",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "maxHeartRate",
+            "columnName": "max_heart_rate",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "avgHeartRate",
+            "columnName": "avg_heart_rate",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "riderEnergyKj",
+            "columnName": "rider_energy_kj",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "movingTimeS",
+            "columnName": "moving_time_s",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "avgSpeedKmh",
+            "columnName": "avg_speed_kmh",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "avgCadence",
+            "columnName": "avg_cadence",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "maxRiderPowerW",
+            "columnName": "max_rider_power_w",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "maxMotorPowerW",
+            "columnName": "max_motor_power_w",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "assistSeconds",
+            "columnName": "assist_seconds",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sampleCount",
+            "columnName": "sample_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "storedCount",
+            "columnName": "stored_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hrCounts",
+            "columnName": "hr_counts",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fieldCounts",
+            "columnName": "field_counts",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_rides_serial_ride_id",
+            "unique": true,
+            "columnNames": [
+              "serial",
+              "ride_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_rides_serial_ride_id` ON `${TABLE_NAME}` (`serial`, `ride_id`)"
+          },
+          {
+            "name": "index_rides_start",
+            "unique": false,
+            "columnNames": [
+              "start"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_rides_start` ON `${TABLE_NAME}` (`start`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "raw_files",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`sha256` TEXT NOT NULL, `serial` TEXT NOT NULL, `ride_id` INTEGER NOT NULL, `size_bytes` INTEGER NOT NULL, `source_file` TEXT, `received_at` INTEGER NOT NULL, `uploaded_at` INTEGER, `not_sent` TEXT, PRIMARY KEY(`sha256`))",
+        "fields": [
+          {
+            "fieldPath": "sha256",
+            "columnName": "sha256",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "serial",
+            "columnName": "serial",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rideId",
+            "columnName": "ride_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sizeBytes",
+            "columnName": "size_bytes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceFile",
+            "columnName": "source_file",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "receivedAt",
+            "columnName": "received_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "uploadedAt",
+            "columnName": "uploaded_at",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "notSent",
+            "columnName": "not_sent",
+            "affinity": "TEXT",
+            "notNull": false
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "sha256"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_raw_files_serial_ride_id",
+            "unique": false,
+            "columnNames": [
+              "serial",
+              "ride_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_raw_files_serial_ride_id` ON `${TABLE_NAME}` (`serial`, `ride_id`)"
+          },
+          {
+            "name": "index_raw_files_uploaded_at_received_at",
+            "unique": false,
+            "columnNames": [
+              "uploaded_at",
+              "received_at"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_raw_files_uploaded_at_received_at` ON `${TABLE_NAME}` (`uploaded_at`, `received_at`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "meta",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))",
+        "fields": [
+          {
+            "fieldPath": "key",
+            "columnName": "key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "value",
+            "columnName": "value",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "key"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      }
+    ],
+    "views": [],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'd7a84cf4095c86a221388395cb02d590')"
+    ]
+  }
+}

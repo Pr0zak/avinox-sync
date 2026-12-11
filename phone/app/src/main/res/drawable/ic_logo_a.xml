@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's A logo, for the widget header. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="@color/widget_accent" android:strokeWidth="13"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M26,86 L54,22 L82,86" />
+</vector>

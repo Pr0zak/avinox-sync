@@ -1,0 +1,206 @@
+package io.github.pr0zak.avinoxsync
+
+import android.Manifest
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsBike
+import androidx.compose.material.icons.automirrored.outlined.DirectionsBike
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+
+    private var openRide by mutableStateOf<Int?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        SyncWorker.schedule(this)
+        // Left from app versions that read Avinox Ride's files over wireless debugging.
+        for (f in listOf("adb_key.pk8", "adb_cert.der")) java.io.File(filesDir, f).delete()
+        // Debug builds: `am start -n <pkg>/.MainActivity --ez sync true`
+        // runs a sync without touching the screen.
+        debugSync(intent)
+        openRide = intent?.getIntExtra(RideNotice.EXTRA_RIDE, -1)?.takeIf { it > 0 }
+
+        setContent {
+            AvinoxTheme {
+                // Dark status/nav bar icons on the light theme, light on the dark one.
+                val light = !Avx.c.dark
+                androidx.compose.runtime.SideEffect {
+                    androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = light
+                        isAppearanceLightNavigationBars = light
+                    }
+                }
+                Surface(Modifier.fillMaxSize(), color = Avx.c.app) {
+                    AppNav(
+                        openRide = openRide, onOpened = { openRide = null },
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        intent.getIntExtra(RideNotice.EXTRA_RIDE, -1).takeIf { it > 0 }?.let { openRide = it }
+        debugSync(intent)
+    }
+
+    private fun debugSync(intent: android.content.Intent?) {
+        if (BuildConfig.DEBUG && intent?.getBooleanExtra("sync", false) == true) {
+            lifecycleScope.launch { Syncer.run(this@MainActivity) }
+        }
+        // Debug builds: `--ez bleprobe true` runs the bike Bluetooth test
+        // (results in logcat, tag AvinoxBle).
+        if (BuildConfig.DEBUG && intent?.getBooleanExtra("bleprobe", false) == true) {
+            lifecycleScope.launch { BikeBle.probe(this@MainActivity) }
+        }
+        if (BuildConfig.DEBUG && intent?.getBooleanExtra("blelive", false) == true) {
+            lifecycleScope.launch {
+                val l = BikeBle.live(this@MainActivity)
+                AppLog.i("AvinoxBle", "live = ${l?.copy(lat = null, lon = null)} position=${l?.lat != null}")
+            }
+        }
+        if (BuildConfig.DEBUG && intent?.hasExtra("demoCharging") == true) {
+            DemoFlags.charging = intent.getBooleanExtra("demoCharging", false)
+        }
+        if (BuildConfig.DEBUG && intent?.hasExtra("demoPlugged") == true) {
+            DemoFlags.plugged = intent.getBooleanExtra("demoPlugged", false)
+        }
+        // `--ei bledownload N` downloads the N newest rides (stage 2 test).
+        val n = intent?.getIntExtra("bledownload", 0) ?: 0
+        if (BuildConfig.DEBUG && n > 0) {
+            lifecycleScope.launch { BikeBle.downloadNewest(this@MainActivity, n) }
+        }
+    }
+}
+
+private enum class Tab(val label: String, val on: ImageVector, val off: ImageVector) {
+    HOME("Home", Icons.Filled.Home, Icons.Outlined.Home),
+    RIDES("Rides", Icons.Filled.Timeline, Icons.Filled.Timeline),
+    BIKE("Bike", Icons.AutoMirrored.Filled.DirectionsBike, Icons.AutoMirrored.Outlined.DirectionsBike),
+    SETTINGS("Settings", Icons.Filled.Settings, Icons.Outlined.Settings),
+}
+
+/**
+ * Four tabs (Home, Rides, Bike, Settings) and, over them, a stack of detail
+ * screens (a ride, the suspension setup) that hide the tab bar.
+ */
+@Composable
+private fun AppNav(openRide: Int? = null, onOpened: () -> Unit = {}) {
+    var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    var stack by remember { mutableStateOf(listOf<String>()) }
+    // Opened from the "ride synced" notification: go straight to that ride.
+    LaunchedEffect(openRide) {
+        if (openRide != null) { stack = listOf("ride:$openRide"); onOpened() }
+    }
+    val push = { s: String -> stack = stack + s }
+    val pop = { if (stack.isNotEmpty()) stack = stack.dropLast(1) }
+    BackHandler(enabled = stack.isNotEmpty() || tab != Tab.HOME) {
+        if (stack.isNotEmpty()) pop() else tab = Tab.HOME
+    }
+    val snack = remember { SnackbarHostState() }
+    val m = rememberBikeModel(active = stack.isEmpty() && (tab == Tab.HOME || tab == Tab.BIKE), snack = snack)
+    // Rides are read from the phone: cheap, so read again on every tab change
+    // (a ride copied in Settings shows up on Home and Rides at once).
+    LaunchedEffect(tab, stack.size) { m.reload() }
+    BikeDialogs(m)
+    val c = Avx.c
+
+    val top = stack.lastOrNull()
+    if (top != null) {
+        Box(Modifier.fillMaxSize()) {
+            when {
+                top == "suspension" -> SuspensionScreen(onBack = pop)
+                top.startsWith("ride:") -> Box(Modifier.fillMaxSize().background(c.app).systemBarsPadding()) {
+                    RideScreen(top.removePrefix("ride:").toInt(), onBack = pop)
+                }
+            }
+            SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).systemBarsPadding())
+        }
+        return
+    }
+    Scaffold(
+        containerColor = c.app,
+        contentWindowInsets = WindowInsets(0),
+        snackbarHost = { SnackbarHost(snack) },
+        bottomBar = {
+            Column {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+                NavigationBar(containerColor = c.app, tonalElevation = 0.dp) {
+                    Tab.entries.forEach { t ->
+                        NavigationBarItem(
+                            selected = tab == t,
+                            onClick = { tab = t },
+                            icon = { Icon(if (tab == t) t.on else t.off, null) },
+                            label = { Text(t.label, fontSize = 11.sp, fontWeight = if (tab == t) FontWeight.SemiBold else FontWeight.Medium) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = c.accent, selectedTextColor = c.accent, indicatorColor = c.accentSoft,
+                                unselectedIconColor = c.mute, unselectedTextColor = c.mute,
+                            ),
+                        )
+                    }
+                }
+            }
+        },
+    ) { pad ->
+        Box(Modifier.padding(pad).fillMaxSize()) {
+            when (tab) {
+                Tab.HOME -> Box(Modifier.statusBarsPadding()) {
+                    HomeScreen(
+                        m,
+                        onRides = { tab = Tab.RIDES },
+                        onRide = { push("ride:$it") },
+                        onSuspension = { push("suspension") },
+                        onSettings = { tab = Tab.SETTINGS },
+                    )
+                }
+                Tab.RIDES -> Box(Modifier.statusBarsPadding()) { RidesScreen(m, onRide = { push("ride:$it") }) }
+                Tab.BIKE -> Box(Modifier.statusBarsPadding()) { BikeScreen(m, onSuspension = { push("suspension") }) }
+                Tab.SETTINGS -> SettingsScreen()
+            }
+        }
+    }
+}

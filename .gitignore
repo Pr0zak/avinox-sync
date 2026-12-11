@@ -1,0 +1,55 @@
+# Private ride data — GPS tracks + drive-unit serial. NEVER commit.
+data/
+*.proto
+
+# Pulled app binaries
+*.apk
+*.xapk
+
+# App signing key + its passwords (also kept as GitHub Actions secrets)
+phone/keystores/
+*.jks
+
+# Screenshots show ride maps (home area, routes): keep them local
+design/shots/
+
+# Secrets
+.env
+*.env
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+
+# Node / Vue
+node_modules/
+dist/
+
+# Android
+*.keystore
+local.properties
+.gradle/
+build/
+
+# Local databases
+*.db
+*.db-wal
+*.db-shm
+
+# Cloud-API capture work (session tokens, large patched APKs)
+research/cloud-api/.venv/
+research/cloud-api/work/
+research/cloud-api/capture/
+research/cloud-api/*.jar
+research/cloud-api/*.apk
+
+# Design mockups and research captures stay local
+design/
+research/cloud-api/
+deploy/local.env
+docs/TODO.md
