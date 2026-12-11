@@ -6,9 +6,7 @@ import java.util.Locale
 /**
  * Parser for Avinox Ride `cloud_ride_rec_*.proto` recordings.
  *
- * A port of the server's `backend/src/avinox/proto.py`; both must give the same
- * result for the same file (RideParserParityTest checks it). The format was
- * reverse-engineered (docs/FINDINGS.md §1); field numbers are not official.
+ * The format was reverse-engineered (docs/FINDINGS.md §1); field numbers are not official.
  *
  * A ride file is a 251-byte header followed by frames; each frame carries one
  * protobuf-encoded sample (~1 Hz). All integers are little-endian.
@@ -24,7 +22,7 @@ object RideParser {
     /** A ride at 1 Hz for 55 hours; longer files are refused (damaged or hostile, and too big for memory). */
     const val MAX_SAMPLES = 200_000
 
-    /** The last second a Python datetime can hold (9999-12-31T23:59:59Z); the server stores sample times as datetimes. */
+    /** Latest accepted sample time (9999-12-31T23:59:59Z); a later time fails the ride with "time out of range". */
     const val MAX_TIMESTAMP = 253_402_300_799L
     private const val MAGIC = 0xA5A5A5A5L
     private const val FRAME_TYPE = 0x02EB

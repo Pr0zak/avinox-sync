@@ -85,7 +85,7 @@ import java.net.URL
  * Suspension setup for a FOX 36 Factory GRIP X2 fork
  * and FOX Float X Factory EVOL shock.
  *
- * The working setup (what the knobs are set to now) autosaves to the server.
+ * The working setup (what the knobs are set to now) autosaves on the phone.
  * Saved profiles only change when the rider presses "Save to profile", so the
  * screen can always show how far the knobs are from the chosen profile and
  * which way to turn them to get back.

@@ -94,7 +94,7 @@ private class RideData(r: JSONObject) {
     val motor = f("motor_power_w")
     val cadence = f("cadence")
     val battery = f("battery_pct")
-    /** Battery drain in % per mile, measured between the gauge's 1 % steps (server-side). */
+    /** Battery drain in % per mile, measured between the gauge's 1 % steps (ride/Drain.kt). */
     val drain = f("battery_drain_pct_per_km") { it * Units.KM_PER_MI }
     val temp = f("temperature_c") { it * 9 / 5 + 32 }
     val dist = f("distance_km") { Units.mi(it) }

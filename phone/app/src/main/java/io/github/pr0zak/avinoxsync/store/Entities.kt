@@ -46,7 +46,7 @@ data class RideRow(
     /** JSON object: assist level (as text) → moving seconds. */
     @ColumnInfo(name = "assist_seconds") val assistSeconds: String,
     @ColumnInfo(name = "sample_count") val sampleCount: Int,
-    /** Samples kept for charts (with a time), as the server stores them. */
+    /** Samples kept for charts (with a time). */
     @ColumnInfo(name = "stored_count") val storedCount: Int,
     /** JSON object: bpm → samples, for heart-rate zones at any max HR. */
     @ColumnInfo(name = "hr_counts") val hrCounts: String,
@@ -56,8 +56,8 @@ data class RideRow(
 
 /**
  * Every distinct ride file received, by content. The file itself is in
- * `files/raw/<sha256>.proto`. [uploadedAt] is null until the server has it;
- * files with [notSent] set are not tried again.
+ * `files/raw/<sha256>.proto`. [uploadedAt] is left from the server
+ * version and no longer set; kept so the database schema stays the same.
  */
 @Entity(
     tableName = "raw_files",
@@ -74,13 +74,12 @@ data class RawFileRow(
     @ColumnInfo(name = "received_at") val receivedAt: Long,
     @ColumnInfo(name = "uploaded_at") val uploadedAt: Long? = null,
     /**
-     * Why this file is not sent to the server, or null: "server refused
-     * (HTTP 413)", or "shorter than the stored file" (an older copy of a ride
-     * the phone already has in full). Cleared by "Resend all rides".
+     * Why this file is not used for its ride, or null: "shorter than the
+     * stored file" (an older copy of a ride the phone already has in full).
      */
     @ColumnInfo(name = "not_sent") val notSent: String? = null,
 )
 
-/** Small settings and state (key → text), like the server's `meta` table. */
+/** Small settings and state (key → text). */
 @Entity(tableName = "meta")
 data class MetaRow(@PrimaryKey val key: String, val value: String)

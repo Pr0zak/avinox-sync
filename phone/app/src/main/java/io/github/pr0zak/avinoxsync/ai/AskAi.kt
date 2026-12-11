@@ -13,7 +13,7 @@ import java.time.LocalDate
 import kotlin.math.roundToInt
 
 /**
- * Ask AI on the phone: a port of backend/src/avinox/api/suspension_ai.py.
+ * Ask AI on the phone.
  * The rider's setup and wish go to Claude with the adjuster ranges; the
  * answer comes back as structured changes, each clamped to the adjuster's
  * real range here, so a bad suggestion can never set an impossible value.
@@ -78,7 +78,7 @@ How to tune:
 - Return only settings whose value actually changes, using the absolute new value.
 """
 
-    /** The answer's JSON schema (the server's AiAnswer model). */
+    /** The answer's JSON schema. */
     private val SCHEMA: Map<String, Any> = mapOf(
         "type" to "object",
         "additionalProperties" to false,

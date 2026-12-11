@@ -6,7 +6,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Synthetic checks against values printed by the server's Python (CI has no ride files). */
+/** Synthetic checks against values from the original Python version (CI has no ride files). */
 class RideStatsTest {
 
     @Test fun python_rounding() {
@@ -65,7 +65,7 @@ class RideStatsTest {
         val d = Drain.drain(listOf(0L, 1L), listOf(null, null), listOf(0.0, 0.1))
         assertEquals(listOf(null, null), d.perKm)
         assertEquals(emptyList<Any>(), d.stretches)
-        assertEquals(0L, d.measuredKm) // the server writes an int 0 here
+        assertEquals(0L, d.measuredKm) // the JSON has an int 0 here
     }
 
     private fun s(ts: Long?, speed: Double = 0.0, assist: Int = 0, hr: Int? = null, bat: Int? = null) =
@@ -133,7 +133,7 @@ class RideStatsTest {
         assertNull(e["max_rider_power_w"])
         assertNull(e["avg_speed_kmh"])
         assertEquals(emptyMap<String, Long>(), e["assist_seconds"])
-        // Standing still: max speed 0 shows as missing, max power 0 as 0 (as the server).
+        // Standing still: max speed 0 shows as missing, max power 0 as 0.
         val still = Ride(1, 100, 110, 0.0, 0.0, "S", listOf(s(101), s(102)))
         val a = RideStats.apiSummary(1, 1, "S", 100, 110, 10, RideStats.summarize(still))
         assertNull(a["max_speed_kmh"])

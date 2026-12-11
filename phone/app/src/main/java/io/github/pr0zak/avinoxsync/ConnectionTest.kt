@@ -8,7 +8,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * "Test" buttons for the settings that name a server or hold a key. Each
+ * "Test" buttons for the settings that name an address or hold a key. Each
  * check makes one request that changes nothing on the other side, and
  * returns a sentence saying what happened.
  */

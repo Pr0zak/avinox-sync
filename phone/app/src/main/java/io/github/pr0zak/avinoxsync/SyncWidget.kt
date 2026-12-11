@@ -53,19 +53,19 @@ class SyncWidget : AppWidgetProvider() {
             val now = System.currentTimeMillis()
 
             // Battery: the newer of the last live Bluetooth reading and the
-            // server's reading (live sync or end of ride), labelled with which it is.
+            // stored reading (live sync or end of ride), labelled with which it is.
             val latest = runCatching { JSONObject(prefs.latestJson) }.getOrNull()
-            val isServerLive = latest?.optString("battery_source") == "live"
-            val serverBatt = latest?.takeUnless { it.isNull("battery_pct") }?.optInt("battery_pct")
-            val serverAt = (if (isServerLive) latest?.optString("battery_at") else null)
+            val isStoredLive = latest?.optString("battery_source") == "live"
+            val storedBatt = latest?.takeUnless { it.isNull("battery_pct") }?.optInt("battery_pct")
+            val storedAt = (if (isStoredLive) latest?.optString("battery_at") else null)
                 ?.takeIf { it.isNotBlank() }
                 ?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
                 ?: latest?.optString("as_of")?.let {
                     runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull()
                 }
             val liveAt = prefs.lastLiveAt.takeIf { it > 0 && prefs.lastLiveBattery >= 0 }
-            val useLive = liveAt != null && (serverAt == null || liveAt > serverAt)
-            val batt = if (useLive) prefs.lastLiveBattery else serverBatt
+            val useLive = liveAt != null && (storedAt == null || liveAt > storedAt)
+            val batt = if (useLive) prefs.lastLiveBattery else storedBatt
             v.setTextViewText(R.id.widget_battery, batt?.let { "$it%" } ?: "—")
             v.setViewVisibility(R.id.widget_bar, if (batt == null) android.view.View.INVISIBLE else android.view.View.VISIBLE)
             v.setProgressBar(R.id.widget_bar, 100, batt ?: 0, false)
@@ -73,8 +73,8 @@ class SyncWidget : AppWidgetProvider() {
                 R.id.widget_source,
                 when {
                     useLive -> "Bike · seen ${ago(liveAt!!, now)}"
-                    isServerLive && serverAt != null -> "Bike · live sync"
-                    serverAt != null -> "Bike · end of last ride"
+                    isStoredLive && storedAt != null -> "Bike · live sync"
+                    storedAt != null -> "Bike · end of last ride"
                     else -> "Bike"
                 },
             )
@@ -119,27 +119,23 @@ class SyncWidget : AppWidgetProvider() {
 
         private fun syncVerb(full: String): String {
             val msg = full.substringAfter(" — ")
-            if (uploadProblem(msg) != null) return "Checked"
             if (uploadedCount(msg) > 0) return "Synced"
             if (!isUpToDate(msg)) return "Checked"
             return if (msg.startsWith("Error") || msg.startsWith("Could not") || msg.contains("bike: off") ||
-                msg.contains("not nearby") || msg.contains("not in range") || msg.contains("not checked") ||
-                msg.contains("unreachable")) "Checked" else "Synced"
+                msg.contains("not nearby") || msg.contains("not in range") || msg.contains("not checked")) "Checked" else "Synced"
         }
 
         /** The gist of a sync result, e.g. "2 new rides" or "up to date". */
         private fun summary(full: String): String {
             val msg = full.substringAfter(" — ")
             if (msg.startsWith("Error") || msg.startsWith("Could not")) return "failed"
-            uploadProblem(msg)?.let { return it.replaceFirstChar { c -> c.lowercase() } }
             val n = uploadedCount(msg)
-            // Phone uploads and phone failures come before the bike's state.
+            // Phone failures come before the bike's state.
             if (n == 0 && !phoneFailed(msg)) {
                 val bikeMsg = bikePart(msg)
                 if (bikeMsg == "bike: off") return "bike off"
                 if (bikeMsg == "bike: not nearby") return "not nearby"
             }
-            if (msg.contains("server unreachable")) return "server unreachable"
             val done = "saved"
             return when {
                 n == 1 -> "1 new ride $done"

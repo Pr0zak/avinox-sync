@@ -41,7 +41,7 @@ class LocalStoreTest {
 
 
 
-    @Test fun local_api_gives_the_server_shapes() = runTest {
+    @Test fun local_api_gives_the_dashboard_shapes() = runTest {
         store.ingest(ride(701, start = 1_760_000_000), "a.proto")
         store.ingest(ride(702, start = 1_760_100_000), "b.proto")
         val api = LocalApi(context, store)
@@ -233,7 +233,7 @@ class LocalStoreTest {
         val row = db.rides().ride("TESTSERIAL0001", 701)!!
         assertEquals(400, row.sampleCount)
         assertEquals(LocalStore.sha256(full), row.rawSha256)
-        // Only the full file goes to the server.
+        // The shorter copy is stored as a duplicate; the ride keeps the full file.
         assertEquals("duplicate", store.ingest(early, "again").status)
     }
 

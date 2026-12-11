@@ -34,8 +34,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The bike and server state the Home and Bike tabs share: the live Bluetooth
- * watch, the server's latest state and ride list, and the Sync / Power /
+ * The bike state the Home and Bike tabs share: the live Bluetooth watch,
+ * the latest reading and ride list from the phone's store, and the Sync / Power /
  * charge-limit commands. One instance lives for the whole activity; the
  * Bluetooth watch only runs while a tab that shows the bike is in front.
  */
@@ -48,7 +48,7 @@ class BikeModel internal constructor(
 ) {
     var state by mutableStateOf<BikeBle.State?>(null)            // null = checking
     var latest by mutableStateOf<JSONObject?>(null)
-    /** Every ride on the server, newest first; null until loaded or when the server failed. */
+    /** Every ride on the phone, newest first; null until loaded or when reading them failed. */
     var rides by mutableStateOf<List<JSONObject>?>(null)
     var ridesLoaded by mutableStateOf(false)
     var last by mutableStateOf(prefs.lastResult)
@@ -181,26 +181,26 @@ class BikeModel internal constructor(
             } else st?.live
         }
 
-    /** Battery: the newest of live, the last live reading, and the server's value. */
+    /** Battery: the newest of live, the last live reading, and the stored reading (live sync or end of the last ride). */
     data class Battery(val pct: Int?, val live: Boolean, val source: String) {
         val line: String get() = if (source == "no reading yet") "No battery reading yet" else "Battery $source"
     }
 
     fun battery(): Battery {
         val l = live
-        val isServerLive = latest?.optString("battery_source") == "live"
-        val serverBatt = latest?.takeUnless { it.isNull("battery_pct") }?.optInt("battery_pct")
-        val serverAt = (if (isServerLive) latest?.optString("battery_at") else null)
+        val isStoredLive = latest?.optString("battery_source") == "live"
+        val storedBatt = latest?.takeUnless { it.isNull("battery_pct") }?.optInt("battery_pct")
+        val storedAt = (if (isStoredLive) latest?.optString("battery_at") else null)
             ?.takeIf { it.isNotBlank() }?.let { isoMs(it) }
             ?: latest?.optString("as_of")?.let { isoMs(it) }
         val seenAt = prefs.lastLiveAt.takeIf { it > 0 && prefs.lastLiveBattery >= 0 }
-        val useSeen = l == null && seenAt != null && (serverAt == null || seenAt > serverAt)
-        val pct = l?.batteryPct ?: if (useSeen) prefs.lastLiveBattery else serverBatt
+        val useSeen = l == null && seenAt != null && (storedAt == null || seenAt > storedAt)
+        val pct = l?.batteryPct ?: if (useSeen) prefs.lastLiveBattery else storedBatt
         val source = when {
             l != null -> "now, live from the bike"
             useSeen -> "last seen ${ago(seenAt!!, now)}"
-            isServerLive && serverAt != null -> "synced ${ago(serverAt, now)}"
-            serverAt != null -> "at the end of the last ride, ${ago(serverAt, now)}"
+            isStoredLive && storedAt != null -> "synced ${ago(storedAt, now)}"
+            storedAt != null -> "at the end of the last ride, ${ago(storedAt, now)}"
             else -> "no reading yet"
         }
         return Battery(pct, l != null, source)
@@ -362,19 +362,9 @@ fun bikePart(msg: String): String? =
         else -> b
     }
 
-/** Rides uploaded in a sync result: the phone's "N sent" plus the bike's "N of M". */
+/** New rides in a sync result: the bike's "N of M ride(s) downloaded". */
 fun uploadedCount(msg: String): Int =
-    (Regex("(\\d+) sent,").find(msg)?.groupValues?.get(1)?.toIntOrNull() ?: 0) +
-        (Regex("bike: (\\d+) of").find(msg)?.groupValues?.get(1)?.toIntOrNull() ?: 0)
-
-/** "upload failed: 2 waiting (HTTP 500)" → "Upload failed, 2 rides waiting"; null when uploads went fine. */
-fun uploadProblem(msg: String): String? {
-    val m = Regex("upload failed: (\\d+) waiting \\(([^)]*)\\)").find(msg) ?: return null
-    val n = m.groupValues[1].toInt()
-    val why = m.groupValues[2]
-    val rides = if (n == 1) "1 ride waiting" else "$n rides waiting"
-    return if (why == "server unreachable") "Server unreachable, $rides" else "Upload failed, $rides"
-}
+    Regex("bike: (\\d+) of").find(msg)?.groupValues?.get(1)?.toIntOrNull() ?: 0
 
 /** True when the phone part of a sync result (everything but "bike: …") reports a failure. */
 fun phoneFailed(msg: String): Boolean {
@@ -382,18 +372,15 @@ fun phoneFailed(msg: String): Boolean {
     return phone.contains("failed")
 }
 
-/** "70 rides on phone: 2 sent, 68 already sent · bike: nothing new" → "2 new rides uploaded". */
+/** "bike: 2 of 2 rides downloaded" → "2 new rides saved". */
 fun shortResult(full: String, bikeOn: Boolean = false): String {
     val msg = full.substringAfter(" — ")
     if (msg.startsWith("Error") || msg.startsWith("Could not")) return msg
-    uploadProblem(msg)?.let { return it }
-    if (msg.contains("server unreachable")) return "Server unreachable"
-    if (msg.contains("server address not set")) return "Server address not set"
     if (msg.contains("no paired bike")) return "No paired bike"
     if (msg.contains("Bluetooth permission needed")) return "Bluetooth permission needed"
     if (msg.contains("Bluetooth is off")) return "Bluetooth is off"
     val n = uploadedCount(msg)
-    // Phone uploads and phone failures come before the bike's state.
+    // Phone failures come before the bike's state.
     if (n == 0 && !phoneFailed(msg)) {
         val bikeMsg = bikePart(msg)
         if (bikeMsg == "bike: off") return if (bikeOn) "Bike connected" else "Bike is off"
@@ -417,7 +404,7 @@ fun isUpToDate(msg: String): Boolean {
     val bike = bikePart(msg)
     val bikeNothingNew = bike != null && bike.startsWith("bike: nothing new") && !bike.contains("more to check")
     if (bike != null && !bikeNothingNew && bike != "bike: live battery reading") return false
-    return msg.contains("already sent") || msg.contains("nothing new") || msg.contains("live battery reading")
+    return msg.contains("nothing new") || msg.contains("live battery reading")
 }
 
 /** Bike results that are states, not errors: off, not nearby, not checked, nothing new, live battery, skipped, "N new", "N of M". */

@@ -6,8 +6,9 @@ import java.math.RoundingMode
 import kotlin.math.abs
 
 /**
- * Python's arithmetic where it differs from Kotlin's, so the app's ride stats
- * match the server's to the last bit (RideStatsParityTest checks it).
+ * Python's arithmetic where it differs from Kotlin's. The ride stats were
+ * ported from a Python version and keep its rounding, so numbers stay the same
+ * for rides stored before and after the port.
  */
 internal object Py {
     /**

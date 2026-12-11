@@ -23,8 +23,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         } catch (e: Exception) {
             AppLog.w("ZevoSync", "backup failed", e)
         }
-        // Always succeed: a missed run (off Wi-Fi, bike away, server
-        // offline) is retried by the next periodic run anyway.
+        // Always succeed: a missed run (bike away, Bluetooth off) is
+        // retried by the next periodic run anyway.
         return Result.success()
     }
 
@@ -35,7 +35,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
         /** One sync as soon as there is a network (the widget's Sync now). */
         fun syncNow(context: Context) {
-            // No network needed: rides come over Bluetooth; the upload skips itself offline.
+            // No network needed: rides come over Bluetooth; the health-server push skips itself offline.
             val request = OneTimeWorkRequestBuilder<SyncWorker>()
                 .addTag(TAG_NOW)
                 .build()

@@ -393,7 +393,7 @@ object BikeBle {
     /**
      * Stage 2: downloads the [count] newest rides from the bike into
      * files/bike_rides/ and checks each against the MD5 the bike sends.
-     * Nothing is uploaded yet.
+     * The rides are not saved to the store.
      */
     suspend fun downloadNewest(context: Context, count: Int = 2): Probe {
         val log = mutableListOf<String>()

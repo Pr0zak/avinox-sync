@@ -6,7 +6,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Server addresses typed without http:// or https://. The app tries
+ * Health-server addresses typed without http:// or https://. The app tries
  * https:// first and keeps it when the server answers over it; otherwise
  * it uses http://, which is what home servers on the LAN usually speak.
  */

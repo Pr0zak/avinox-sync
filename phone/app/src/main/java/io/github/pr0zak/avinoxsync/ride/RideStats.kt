@@ -6,12 +6,10 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Ride summary, stored samples and the API's rounded summary: a port of
- * `_summarize` and `_thin` in backend/src/avinox/service.py and
- * `_ride_summary` / the ride detail's track in api/rides.py.
+ * Ride summary, stored samples and the dashboard API's rounded summary.
  */
 
-/** What the server stores in its `rides` table for one ride, before rounding. */
+/** What the `rides` table stores for one ride, before rounding. */
 data class RideSummary(
     val distanceKm: Double,
     val ascentM: Double,
@@ -30,7 +28,7 @@ data class RideSummary(
     val avgCadence: Double?,
     val maxRiderPowerW: Double?,
     val maxMotorPowerW: Double?,
-    /** Moving seconds per assist level, keys as text in text order (as the server's JSON). */
+    /** Moving seconds per assist level, keys as text in text order (as in the JSON). */
     val assistSeconds: Map<String, Int>,
     val sampleCount: Int,
 )
@@ -84,9 +82,8 @@ object RideStats {
     }
 
     /**
-     * The samples the server keeps and hands back, in its order: thinned,
-     * without those that have no timestamp, sorted by time (stable, so equal
-     * times keep file order, as the server's `ORDER BY ts, seq`).
+     * The samples kept for charts, in order: thinned, without those that have
+     * no timestamp, sorted by time (stable, so equal times keep file order).
      */
     fun stored(r: Ride, strideS: Int = 1): List<Sample> =
         thin(r, strideS).filter { it.timestamp != null }.sortedBy { it.timestamp }
@@ -109,7 +106,7 @@ object RideStats {
 
     /**
      * The summary fields of `GET /api/rides` and `GET /api/rides/{id}`, same
-     * keys, order, rounding and types (Long where the server writes an int).
+     * keys, order, rounding and types (Long where the JSON has an int).
      */
     fun apiSummary(
         id: Long,
@@ -156,8 +153,8 @@ object RideStats {
 
     /**
      * The ride detail's `series`: one list per channel over the stored
-     * samples, same keys and order as the server (before it adds
-     * `battery_drain_pct_per_km`).
+     * samples, keys in the dashboard's order (before
+     * `battery_drain_pct_per_km` is added).
      */
     fun series(stored: List<Sample>): LinkedHashMap<String, List<Any?>> = linkedMapOf(
         "t" to stored.map { it.timestamp },

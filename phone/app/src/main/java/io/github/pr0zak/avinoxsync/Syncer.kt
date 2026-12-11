@@ -20,7 +20,7 @@ object Syncer {
     )
 
     // One sync at a time: the worker and "Sync now" must not download from
-    // the bike or upload the same files at once.
+    // the bike or store the same files at once.
     private val running = Mutex()
 
     /**

@@ -1,8 +1,7 @@
 package io.github.pr0zak.avinoxsync.ride
 
 /**
- * Heart-rate zones: five zones as a percentage of max heart rate. A port of
- * backend/src/avinox/api/hr.py. Max HR is a setting; until it is set, the
+ * Heart-rate zones: five zones as a percentage of max heart rate. Max HR is a setting; until it is set, the
  * highest heart rate in the stored rides stands in for it.
  */
 object HrZones {

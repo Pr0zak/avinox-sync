@@ -4,7 +4,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** The clamping rules of the server's _clean(), which keep suggestions inside each adjuster's range. */
+/** The clamping rules that keep suggestions inside each adjuster's range. */
 class AskAiTest {
     private val setup = JSONObject("""{"fork":{"psi":90,"hsc":4,"lsc":8,"hsr":4,"lsr":8},"shock":{"psi":200,"lsc":5,"lsr":7}}""")
 

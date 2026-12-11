@@ -1,8 +1,7 @@
 package io.github.pr0zak.avinoxsync.ride
 
 /**
- * Where on a ride the battery went: a port of backend/src/avinox/drain.py,
- * which explains the method. In short: the battery is reported in whole
+ * Where on a ride the battery went. The battery is reported in whole
  * percent, so drain is measured between the moments the reading steps down,
  * short intervals are merged forward, each sample gets the rate over its
  * interval and its neighbours, and intervals are joined into ~1 mile stretches.
@@ -17,10 +16,10 @@ object Drain {
     data class Result(
         /** % per km for each sample; null where unmeasured. */
         val perKm: List<Double?>,
-        /** Same keys and types as the server's JSON (Long for ints). */
+        /** The dashboard's JSON keys and types (Long for ints). */
         val stretches: List<LinkedHashMap<String, Any?>>,
         val measuredPct: Long,
-        /** A Double, or Long 0 when nothing was measured (the server writes `0` then). */
+        /** A Double, or Long 0 when nothing was measured (the JSON shows `0` then). */
         val measuredKm: Number,
     )
 

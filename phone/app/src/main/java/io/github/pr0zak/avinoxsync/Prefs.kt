@@ -2,7 +2,7 @@ package io.github.pr0zak.avinoxsync
 
 import android.content.Context
 
-/** Server settings, bike sync state and the last sync result. */
+/** App settings, bike sync state and the last sync result. */
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("avinox_sync", Context.MODE_PRIVATE)
 
@@ -83,14 +83,14 @@ class Prefs(context: Context) {
         get() = sp.getString("last_result", "Not synced yet") ?: "Not synced yet"
         set(v) = sp.edit().putString("last_result", v).apply()
 
-    /** The server's /api/latest JSON from the last successful fetch, for the widget. */
+    /** The latest-state JSON (LocalApi.latest) from the last sync, for the widget. */
     var latestJson: String
         get() = sp.getString("latest_json", "") ?: ""
         set(v) = sp.edit().putString("latest_json", v).apply()
 
     /**
-     * The suspension setup as last seen or edited on this phone, in the same JSON shape as
-     * the server's /api/suspension. Lets the Suspension screen work off Wi-Fi.
+     * The suspension setup as last edited on this phone, in the JSON shape the
+     * dashboard's /api/suspension serves.
      */
     var suspensionJson: String
         get() = sp.getString("suspension_json", "") ?: ""

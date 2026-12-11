@@ -13,9 +13,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The rides on this phone in the same JSON shapes the server's API returned
- * (`/api/rides`, `/api/rides/{id}`, `/api/latest`, `/api/hr-zones`), so the
- * screens read them unchanged. Built from the `rides` table and, for one
+ * The rides on this phone as the JSON the screens and the dashboard read
+ * (`/api/rides`, `/api/rides/{id}`, `/api/latest`, `/api/hr-zones`). Built from the `rides` table and, for one
  * ride's charts and map, from its raw file.
  */
 class LocalApi(context: Context, private val store: LocalStore = LocalStore(context)) {

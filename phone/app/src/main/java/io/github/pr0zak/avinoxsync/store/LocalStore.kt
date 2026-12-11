@@ -15,10 +15,9 @@ import java.security.MessageDigest
 
 /**
  * Rides stored on the phone: every ride file received (from Avinox Ride's
- * folder or the bike) is kept, parsed and summarized here first, with or
- * without a server. The server path mirrors backend/src/avinox/service.py:
- * same de-duplication by content, same "one ride per (serial, ride id), the
- * newest file wins", same rebuild when the parser changes.
+ * folder or the bike) is kept, parsed and summarized here: duplicates are
+ * found by content, there is one ride per (serial, ride id) and the longest
+ * file wins, and rides are rebuilt when the parser changes.
  */
 class LocalStore(
     context: Context,
@@ -60,8 +59,7 @@ class LocalStore(
                         if (old != null && r.samples.size < old.sampleCount) {
                             // An older, shorter copy of a ride already stored in
                             // full (e.g. Avinox Ride's file from mid-ride): keep
-                            // the longer one and do not send this to the server,
-                            // where it would replace the full ride.
+                            // the longer one.
                             dao.insertRaw(
                                 RawFileRow(sha, r.serial, r.rideId, data.size.toLong(), sourceFile, now,
                                     notSent = "shorter than the stored file"),
