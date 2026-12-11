@@ -631,7 +631,7 @@ fun SuspensionScreen(onBack: () -> Unit) {
             onDismissRequest = { newNameDialog = false },
             title = { Text("Save as new profile") },
             text = { OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("e.g. Moab slickrock") }) },
-            confirmButton = { Button(onClick = { if (name.isNotBlank()) { saveToProfile(name.trim()); newNameDialog = false; sheet = null } }) { Text("Save") } },
+            confirmButton = { Button(shape = AvxButtonShape, onClick = { if (name.isNotBlank()) { saveToProfile(name.trim()); newNameDialog = false; sheet = null } }) { Text("Save") } },
             dismissButton = { TextButton(onClick = { newNameDialog = false }) { Text("Cancel") } },
         )
     }
@@ -641,7 +641,7 @@ fun SuspensionScreen(onBack: () -> Unit) {
             onDismissRequest = { confirmLoad = null },
             title = { Text("Load \"${p.name}\"?") },
             text = { Text("${changes.size} unsaved ${if (changes.size == 1) "change" else "changes"} to \"$activeName\" will be lost.") },
-            confirmButton = { Button(onClick = { loadProfile(p); confirmLoad = null }) { Text("Load") } },
+            confirmButton = { Button(shape = AvxButtonShape, onClick = { loadProfile(p); confirmLoad = null }) { Text("Load") } },
             dismissButton = { TextButton(onClick = { confirmLoad = null }) { Text("Cancel") } },
         )
     }
@@ -676,7 +676,7 @@ private fun ProfilePill(name: String?, changes: Int, onClick: () -> Unit) {
         else -> c.accentSoft to c.accent
     }
     Row(
-        Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(50)).background(bg).clickable(onClickLabel = "Setup profiles", role = Role.Button, onClick = onClick)
+        Modifier.minimumInteractiveComponentSize().clip(AvxButtonShape).background(bg).clickable(onClickLabel = "Setup profiles", role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1190,7 +1190,7 @@ private fun ProfileSheet(
                 Text("${c.label}: ${c.from} → ${c.to}${if (c.unit == "psi") " psi" else ""}", style = AvxType.mono, color = Avx.c.ink)
             }
             Spacer(Modifier.height(8.dp))
-            Button(onClick = onSave, modifier = Modifier.fillMaxWidth()) { Text("Save to \"$activeName\"") }
+            Button(shape = AvxButtonShape, onClick = onSave, modifier = Modifier.fillMaxWidth()) { Text("Save to \"$activeName\"") }
         }
     }
     Spacer(Modifier.height(10.dp))
@@ -1218,8 +1218,8 @@ private fun ProfileSheet(
     }
     Spacer(Modifier.height(10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedButton(onClick = onSaveNew, modifier = Modifier.weight(1f).height(46.dp)) { Text("Save as new…") }
-        OutlinedButton(onClick = onDetach, enabled = hasActive, modifier = Modifier.weight(1f).height(46.dp)) { Text("No profile") }
+        OutlinedButton(shape = AvxButtonShape, onClick = onSaveNew, modifier = Modifier.weight(1f).height(46.dp)) { Text("Save as new…") }
+        OutlinedButton(shape = AvxButtonShape, onClick = onDetach, enabled = hasActive, modifier = Modifier.weight(1f).height(46.dp)) { Text("No profile") }
     }
     Text("Fork values read ${dialNames(kit, true)}, shock ${dialNames(kit, false)}, in clicks out.", fontSize = 11.5.sp,
         color = Avx.c.mute, modifier = Modifier.padding(top = 8.dp))
@@ -1229,7 +1229,7 @@ private fun ProfileSheet(
             onDismissRequest = { confirmDelete = null },
             title = { Text("Delete \"${p.name}\"?") },
             text = { Text("Deletes the profile on the phone and on the dashboard.") },
-            confirmButton = { Button(onClick = { onDelete(p); confirmDelete = null }) { Text("Delete") } },
+            confirmButton = { Button(shape = AvxButtonShape, onClick = { onDelete(p); confirmDelete = null }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
         )
     }
@@ -1391,8 +1391,8 @@ private fun AskSheet(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             AI_FEELS.forEach { f ->
                 Text(f, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (feel == f) c.accentInk else c.ink,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (feel == f) c.accent else c.panel2)
-                        .border(1.dp, c.line, RoundedCornerShape(50)).clickable { onFeel(f) }.padding(horizontal = 11.dp, vertical = 6.dp))
+                    modifier = Modifier.clip(AvxButtonShape).background(if (feel == f) c.accent else c.panel2)
+                        .border(1.dp, c.line, AvxButtonShape).clickable { onFeel(f) }.padding(horizontal = 11.dp, vertical = 6.dp))
             }
         }
         Spacer(Modifier.height(10.dp))

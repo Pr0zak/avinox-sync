@@ -19,8 +19,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DirectionsBike
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -69,8 +71,8 @@ fun BikeStatus(m: BikeModel) {
     val batt = m.battery()
     Box {
         Row(
-            Modifier.minimumInteractiveComponentSize().height(32.dp).clip(RoundedCornerShape(50)).background(c.panel2)
-                .border(1.dp, c.line, RoundedCornerShape(50))
+            Modifier.minimumInteractiveComponentSize().height(32.dp).clip(RoundedCornerShape(10.dp)).background(c.panel2)
+                .border(1.dp, c.line, RoundedCornerShape(10.dp))
                 .clickable(onClickLabel = "Bike: ${l.word}", role = Role.Button) { open = true }
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -123,7 +125,14 @@ private fun Details(m: BikeModel, l: StatusLook, onClose: () -> Unit) {
     line("Result", m.prefs.lastBikeResult.removePrefix("bike: ").ifBlank { "—" })
     line("Battery", batt.pct?.let { "$it%" } ?: "—")
     Spacer(Modifier.height(12.dp))
-    Button(onClick = { m.onSyncTap(); onClose() }, enabled = !m.isSyncing) {
-        Icon(Icons.Filled.Sync, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Sync now")
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Button(shape = AvxButtonShape, onClick = { m.onSyncTap(); onClose() }, enabled = !m.isSyncing) {
+            Icon(Icons.Filled.Sync, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Sync now")
+        }
+        // Same as Home's Power key: asks first, and needs the bike nearby.
+        val on = m.state?.reach == BikeBle.Reach.ON
+        OutlinedButton(shape = AvxButtonShape, onClick = { m.onPowerTap(); onClose() }, enabled = m.state != null && m.state?.reach != BikeBle.Reach.AWAY && m.busy == null) {
+            Icon(Icons.Filled.PowerSettingsNew, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(if (on) "Power off" else "Power on")
+        }
     }
 }

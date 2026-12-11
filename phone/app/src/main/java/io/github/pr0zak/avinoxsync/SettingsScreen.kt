@@ -233,7 +233,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 Text(last, style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(enabled = !syncing, onClick = {
+                    Button(shape = AvxButtonShape, enabled = !syncing, onClick = {
                         syncing = true
                         scope.launch {
                             Syncer.run(context, manual = true) { status -> last = status }
@@ -321,7 +321,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                     listOf("system" to "Same as phone", "light" to "Light", "dark" to "Dark").forEach { (k, label) ->
                         val on = ThemeMode.choice == k
                         val pick = { ThemeMode.choice = k; prefs.theme = k }
-                        if (on) Button(onClick = pick) { Text(label) } else OutlinedButton(onClick = pick) { Text(label) }
+                        if (on) Button(shape = AvxButtonShape, onClick = pick) { Text(label) } else OutlinedButton(shape = AvxButtonShape, onClick = pick) { Text(label) }
                     }
                 }
             }
@@ -331,10 +331,10 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 Hint("All rides in one zip, with GPX tracks and FIT files. No keys.")
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(enabled = !archiveBusy, onClick = {
+                    OutlinedButton(shape = AvxButtonShape, enabled = !archiveBusy, onClick = {
                         exportLauncher.launch("zevosync-rides-${java.time.LocalDate.now()}.zip")
                     }) { Text("Export") }
-                    OutlinedButton(enabled = !archiveBusy, onClick = {
+                    OutlinedButton(shape = AvxButtonShape, enabled = !archiveBusy, onClick = {
                         importLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
                     }) { Text("Import") }
                     if (archiveBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -360,7 +360,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 Spacer(Modifier.height(10.dp))
                 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(enabled = !backupBusy, onClick = { folderLauncher.launch(null) }) {
+                    OutlinedButton(shape = AvxButtonShape, enabled = !backupBusy, onClick = { folderLauncher.launch(null) }) {
                         Text(if (backupFolderName == null) "Choose folder" else "Change folder")
                     }
                     if (backupFolderName != null || folderLost) {
@@ -398,7 +398,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = {
+                    OutlinedButton(shape = AvxButtonShape, onClick = {
                         prefs.hrMax = hrMax.toIntOrNull()?.takeIf { it in 100..250 } ?: 0
                         hrMax = if (prefs.hrMax > 0) prefs.hrMax.toString() else ""
                         hrSaved = true
@@ -433,7 +433,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null) {
                 Spacer(Modifier.height(10.dp))
                 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(enabled = !healthBusy && !resolving, onClick = { resolving = true; scope.launch {
+                    OutlinedButton(shape = AvxButtonShape, enabled = !healthBusy && !resolving, onClick = { resolving = true; scope.launch {
                         val secrets = io.github.pr0zak.avinoxsync.SecretStore(context)
                         val token = healthToken.trim()
                         val url = Address.resolve(healthUrlField, "/")
@@ -603,7 +603,7 @@ private fun AppUpdate(prefs: Prefs) {
         Text("Version ${r.version} is available", color = Avx.c.good, style = MaterialTheme.typography.titleSmall)
         if (r.notes.isNotBlank()) Hint(r.notes.take(400))
         Spacer(Modifier.height(8.dp))
-        Button(enabled = !busy, onClick = {
+        Button(shape = AvxButtonShape, enabled = !busy, onClick = {
             busy = true
             scope.launch {
                 try {
@@ -622,7 +622,7 @@ private fun AppUpdate(prefs: Prefs) {
         }) { Text("Update to ${r.version}") }
     } else {
         Spacer(Modifier.height(8.dp))
-        OutlinedButton(enabled = !busy, onClick = {
+        OutlinedButton(shape = AvxButtonShape, enabled = !busy, onClick = {
             busy = true
             scope.launch {
                 status = try {
@@ -640,7 +640,7 @@ private fun AppUpdate(prefs: Prefs) {
     if (status.isNotEmpty()) Hint(status)
     if (needsPermission) {
         Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = { context.startActivity(Updater.installPermissionIntent(context)) }) {
+        OutlinedButton(shape = AvxButtonShape, onClick = { context.startActivity(Updater.installPermissionIntent(context)) }) {
             Text("Allow updates")
         }
     }
@@ -691,7 +691,7 @@ private fun Diagnostics() {
             Spacer(Modifier.height(8.dp))
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { shareOpen = true }) { Text("Share log") }
+                OutlinedButton(shape = AvxButtonShape, onClick = { shareOpen = true }) { Text("Share log") }
                 TextButton(onClick = { AppLog.clear(); out = "Log cleared." }) { Text("Clear log") }
                 if (githubSignedIn) TextButton(onClick = { GistShare.signOut(context); githubSignedIn = false; out = "Signed out of GitHub." }) { Text("Sign out of GitHub") }
             }
@@ -701,8 +701,8 @@ private fun Diagnostics() {
             Hint("Bike on, Avinox Ride closed.")
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = !busy, onClick = { go(0) }) { Text("Read ride list") }
-                OutlinedButton(enabled = !busy, onClick = { go(1) }) { Text("Download 2 newest") }
+                OutlinedButton(shape = AvxButtonShape, enabled = !busy, onClick = { go(0) }) { Text("Read ride list") }
+                OutlinedButton(shape = AvxButtonShape, enabled = !busy, onClick = { go(1) }) { Text("Download 2 newest") }
             }
             if (out.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))

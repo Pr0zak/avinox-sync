@@ -93,6 +93,9 @@ val NumFont = FontFamily(
 /** Mono labels (JetBrains Mono Medium, OFL, bundled in res/font). */
 val MonoFont = FontFamily(Font(R.font.jetbrains_mono_medium, FontWeight.Medium))
 
+/** The rounded square every button, switch and chip uses, matching the cards (14 dp) at button size. */
+val AvxButtonShape = androidx.compose.foundation.shape.RoundedCornerShape(androidx.compose.ui.unit.Dp(12f))
+
 /** Text styles shared by every screen. */
 object AvxType {
     /** A small sentence-case label above a value: "Battery now". */

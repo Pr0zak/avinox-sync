@@ -99,7 +99,7 @@ fun Num(
 @Composable
 fun Chip(text: String, color: Color, background: Color, modifier: Modifier = Modifier, dot: Boolean = true) {
     Row(
-        modifier.clip(RoundedCornerShape(50)).background(background).padding(horizontal = 10.dp, vertical = 5.dp),
+        modifier.clip(AvxButtonShape).background(background).padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (dot) {
@@ -136,12 +136,12 @@ fun DisplayToggles() {
     fun slider(label: String, right: Boolean, onToggle: () -> Unit, left: @Composable () -> Unit, rightContent: @Composable () -> Unit) {
         val x by androidx.compose.animation.core.animateDpAsState(if (right) 30.dp else 2.dp, label = "thumb")
         Box(
-            Modifier.minimumInteractiveComponentSize().width(60.dp).height(32.dp).clip(RoundedCornerShape(50)).background(c.panel2)
-                .border(1.dp, c.line, RoundedCornerShape(50))
+            Modifier.minimumInteractiveComponentSize().width(60.dp).height(32.dp).clip(RoundedCornerShape(10.dp)).background(c.panel2)
+                .border(1.dp, c.line, RoundedCornerShape(10.dp))
                 .toggleable(value = right, role = Role.Switch, onValueChange = { onToggle() })
                 .semantics { contentDescription = label },
         ) {
-            Box(Modifier.offset(x = x, y = 2.dp).size(28.dp).clip(CircleShape).background(c.accentSoft).border(1.dp, c.accent.copy(alpha = 0.5f), CircleShape))
+            Box(Modifier.offset(x = x, y = 2.dp).size(28.dp).clip(RoundedCornerShape(8.dp)).background(c.accentSoft).border(1.dp, c.accent.copy(alpha = 0.5f), RoundedCornerShape(8.dp)))
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { left() }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { rightContent() }

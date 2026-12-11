@@ -326,7 +326,7 @@ fun RideScreen(id: Int, onBack: () -> Unit) {
                 }
                 AssistRibbon(r, d)
                 DrainStretches(d, drainColor) { sel = it }
-                OutlinedButton(onClick = {
+                OutlinedButton(shape = AvxButtonShape, onClick = {
                     fitNote = null
                     scope.launch {
                         val f = LocalApi(context).fit(id.toLong())
@@ -398,8 +398,8 @@ private fun SegChip(text: String, on: Boolean, onClick: () -> Unit) {
     val c = Avx.c
     Text(
         text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (on) c.app else c.ink2,
-        modifier = Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(50)).background(if (on) c.ink else Color.Transparent)
-            .border(1.dp, if (on) c.ink else c.line, RoundedCornerShape(50))
+        modifier = Modifier.minimumInteractiveComponentSize().clip(AvxButtonShape).background(if (on) c.ink else Color.Transparent)
+            .border(1.dp, if (on) c.ink else c.line, AvxButtonShape)
             .selectable(selected = on, role = Role.Tab, onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
     )
 }
